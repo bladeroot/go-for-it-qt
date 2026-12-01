@@ -497,7 +497,14 @@ QString CredentialStore::loadFromKeyring(const QString& listId) {
         return {};
     }
 
-    const QString itemPath = unlocked.first().path();
+    const QString token = readKeyringSecret(unlocked.first().path(), sessionPath);
+    if (!token.isEmpty()) {
+        m_keyringTokens.insert(scopedKey(listId), token);
+    }
+    return token;
+}
+
+QString CredentialStore::readKeyringSecret(const QString& itemPath, const QString& sessionPath) const {
     QDBusMessage getSecretMsg = QDBusMessage::createMethodCall(
         m_serviceName,
         itemPath,
@@ -506,7 +513,7 @@ QString CredentialStore::loadFromKeyring(const QString& listId) {
     );
     getSecretMsg << QVariant::fromValue(QDBusObjectPath(sessionPath));
 
-    const QDBusMessage secretReply = bus.call(getSecretMsg, QDBus::BlockWithGui, 1000);
+    const QDBusMessage secretReply = activeBus().call(getSecretMsg, QDBus::BlockWithGui, 1000);
     if (secretReply.type() != QDBusMessage::ReplyMessage || secretReply.arguments().isEmpty()) {
         return {};
     }
@@ -519,11 +526,145 @@ QString CredentialStore::loadFromKeyring(const QString& listId) {
         const QDBusArgument arg = secretArgVar.value<QDBusArgument>();
         arg >> secret;
     }
-    const QString token = QString::fromUtf8(secret.value);
-    if (!token.isEmpty()) {
-        m_keyringTokens.insert(scopedKey(listId), token);
+    return QString::fromUtf8(secret.value);
+}
+
+bool CredentialStore::isOrphanedScope(const QString& dbPath) const {
+    if (dbPath.isEmpty()) {
+        return true;
     }
-    return token;
+    return dbPath != currentDbScope() && QDir::isAbsolutePath(dbPath) && !QFileInfo::exists(dbPath);
+}
+
+std::optional<StringStringMap> CredentialStore::keyringItemAttributes(const QString& itemPath) const {
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        m_serviceName,
+        itemPath,
+        QStringLiteral("org.freedesktop.DBus.Properties"),
+        QStringLiteral("Get")
+    );
+    msg << QStringLiteral("org.freedesktop.Secret.Item") << QStringLiteral("Attributes");
+    const QDBusMessage reply = activeBus().call(msg, QDBus::BlockWithGui, 1000);
+    if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
+        return std::nullopt;
+    }
+    QVariant value = reply.arguments().at(0);
+    if (value.userType() == qMetaTypeId<QDBusVariant>()) {
+        value = value.value<QDBusVariant>().variant();
+    }
+    StringStringMap attributes;
+    if (value.userType() == qMetaTypeId<QDBusArgument>()) {
+        value.value<QDBusArgument>() >> attributes;
+    } else if (value.canConvert<StringStringMap>()) {
+        attributes = value.value<StringStringMap>();
+    } else {
+        return std::nullopt;
+    }
+    return attributes;
+}
+
+QList<QDBusObjectPath> CredentialStore::orphanedKeyringItems(const QString& listId) {
+    if (currentDbScope().isEmpty() || !isKeyringAvailable() || listId.isEmpty()) {
+        return {};
+    }
+    QDBusMessage searchMsg = QDBusMessage::createMethodCall(
+        m_serviceName,
+        QStringLiteral("/org/freedesktop/secrets"),
+        QStringLiteral("org.freedesktop.Secret.Service"),
+        QStringLiteral("SearchItems")
+    );
+    StringStringMap attributes;
+    attributes.insert(QStringLiteral("application"), QStringLiteral("go-for-it-qt"));
+    attributes.insert(QStringLiteral("list_id"), listId);
+    searchMsg << QVariant::fromValue(attributes);
+    const QDBusMessage searchReply = activeBus().call(searchMsg, QDBus::BlockWithGui, 1000);
+    if (searchReply.type() != QDBusMessage::ReplyMessage || searchReply.arguments().isEmpty()) {
+        return {};
+    }
+
+    const auto orphansOf = [this](const QList<QDBusObjectPath>& items) {
+        QList<QDBusObjectPath> orphans;
+        for (const auto& item : items) {
+            const auto attrs = keyringItemAttributes(item.path());
+            if (attrs && isOrphanedScope(attrs->value(QStringLiteral("db_path")))) {
+                orphans.append(item);
+            }
+        }
+        return orphans;
+    };
+    QList<QDBusObjectPath> result = orphansOf(parseObjectPathList(searchReply.arguments().at(0)));
+    if (searchReply.arguments().size() > 1) {
+        const QList<QDBusObjectPath> locked = orphansOf(parseObjectPathList(searchReply.arguments().at(1)));
+        if (!locked.isEmpty()) {
+            result.append(unlockObjects(locked));
+        }
+    }
+    return result;
+}
+
+QStringList CredentialStore::orphanedFileKeys(const QString& listId, const QJsonObject& tokens) const {
+    QStringList keys;
+    if (currentDbScope().isEmpty() || listId.isEmpty()) {
+        return keys;
+    }
+    const QString suffix = QLatin1Char(':') + listId;
+    for (auto it = tokens.constBegin(); it != tokens.constEnd(); ++it) {
+        const QString& key = it.key();
+        if (key.size() <= suffix.size() || !key.endsWith(suffix)) {
+            continue;
+        }
+        const QString dbPath = key.left(key.size() - suffix.size());
+        if (QDir::isAbsolutePath(dbPath) && isOrphanedScope(dbPath)) {
+            keys.append(key);
+        }
+    }
+    return keys;
+}
+
+QString CredentialStore::loadOrphanedToken(const QString& listId) {
+    // A fallback file token is newer than a keyring item (see loadToken), so it wins here as well.
+    const QJsonObject tokens = readFallbackJson().value(QStringLiteral("tokens")).toObject();
+    for (const QString& key : orphanedFileKeys(listId, tokens)) {
+        const QString token = tokens.value(key).toString();
+        if (!token.isEmpty()) {
+            return token;
+        }
+    }
+    const QList<QDBusObjectPath> items = orphanedKeyringItems(listId);
+    QString sessionPath;
+    if (items.isEmpty() || !openSecretServiceSession(sessionPath)) {
+        return {};
+    }
+    for (const auto& item : items) {
+        const QString token = readKeyringSecret(item.path(), sessionPath);
+        if (!token.isEmpty()) {
+            return token;
+        }
+    }
+    return {};
+}
+
+void CredentialStore::deleteOrphanedTokens(const QString& listId) {
+    QJsonObject root = readFallbackJson();
+    QJsonObject tokens = root.value(QStringLiteral("tokens")).toObject();
+    const QStringList keys = orphanedFileKeys(listId, tokens);
+    if (!keys.isEmpty()) {
+        for (const QString& key : keys) {
+            tokens.remove(key);
+        }
+        root[QStringLiteral("tokens")] = tokens;
+        writeFallbackJson(root);
+    }
+    QDBusConnection bus = activeBus();
+    for (const auto& item : orphanedKeyringItems(listId)) {
+        QDBusMessage delMsg = QDBusMessage::createMethodCall(
+            m_serviceName,
+            item.path(),
+            QStringLiteral("org.freedesktop.Secret.Item"),
+            QStringLiteral("Delete")
+        );
+        bus.call(delMsg, QDBus::BlockWithGui, 1000);
+    }
 }
 
 bool CredentialStore::deleteFromKeyring(const QString& listId) {
@@ -843,7 +984,12 @@ QString CredentialStore::loadToken(const QString& listId) {
         }
     }
 
-    return {};
+    // The database was renamed or moved outside the app: take over the tokens left under its old path.
+    const QString orphanedToken = loadOrphanedToken(listId);
+    if (!orphanedToken.isEmpty() && storeToken(listId, orphanedToken)) {
+        deleteOrphanedTokens(listId);
+    }
+    return orphanedToken;
 }
 
 bool CredentialStore::deleteToken(const QString& listId) {
@@ -861,6 +1007,8 @@ bool CredentialStore::deleteToken(const QString& listId) {
         ok = deleteFromKeyring(listId) && ok;
     }
     ok = deleteFromFile(listId) && ok;
+    // A cleared token must not come back from a leftover under an old database path.
+    deleteOrphanedTokens(listId);
     return ok;
 }
 
@@ -874,6 +1022,7 @@ bool CredentialStore::removeListCredentials(const QString& listId) {
         return true;
     }
     deleteFromFile(listId);
+    deleteOrphanedTokens(listId);
     bool deletedFromKeyring = false;
     if (isKeyringAvailable()) {
         deletedFromKeyring = deleteFromKeyring(listId);

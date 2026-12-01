@@ -1128,6 +1128,129 @@ private slots:
         QCOMPARE(keyring.fake.items.first().secretValue, QByteArray("pat_rotated"));
         db.close();
     }
+
+    void testKeyringTokenFollowsDatabaseMovedOutsideApp() {
+        // Tokens are scoped to the database path. A database renamed or moved outside the app (or a changed
+        // home path) must keep its keyring tokens, and items written without a db_path by unreleased builds
+        // are adopted too. An item of another database that still exists is never taken over.
+        PrivateDBus bus;
+        if (bus.address.isEmpty()) {
+            QSKIP("dbus-daemon is not available");
+        }
+        QTemporaryDir dir(m_testSandbox.filePath(QStringLiteral("cs_moved_XXXXXX")));
+        QVERIFY(dir.isValid());
+        FakeKeyring keyring(bus, QStringLiteral("cs_moved"), dir.filePath(QStringLiteral("credentials.json")));
+        QVERIFY(keyring.ok);
+        const QString oldDb = dir.filePath(QStringLiteral("old.db"));
+        const QString newDb = dir.filePath(QStringLiteral("new.db"));
+        const QString otherDb = dir.filePath(QStringLiteral("other.db"));
+        const QString movedId = QStringLiteral("cs_moved_list");
+        const QString unscopedId = QStringLiteral("cs_unscoped_list");
+        const QString sharedId = QStringLiteral("cs_shared_list");
+
+        auto& db = DatabaseManager::instance();
+        QVERIFY(db.initialize(oldDb));
+        QVERIFY(db.saveList(trackerEntry(movedId, QStringLiteral("pat_moved")), 0));
+        QVERIFY(db.saveList(trackerEntry(unscopedId, QString()), 1));
+        QVERIFY(db.saveList(trackerEntry(sharedId, QString()), 2));
+        db.close();
+        QVERIFY(db.initialize(otherDb));
+        QVERIFY(db.saveList(trackerEntry(sharedId, QStringLiteral("pat_other_db")), 0));
+        db.close();
+        QVERIFY(QFile::rename(oldDb, newDb));
+
+        FakeSecretService::ItemData unscoped;
+        unscoped.path = QStringLiteral("/org/freedesktop/secrets/item/unscoped");
+        unscoped.attributes.insert(QStringLiteral("application"), QStringLiteral("go-for-it-qt"));
+        unscoped.attributes.insert(QStringLiteral("list_id"), unscopedId);
+        unscoped.secretValue = "pat_unscoped";
+        keyring.fake.items.insert(unscoped.path, unscoped);
+
+        auto tokens = [&](const QString& dbPath) {
+            QHash<QString, QString> result;
+            if (db.initialize(dbPath)) {
+                for (const auto& e : db.loadLists()) {
+                    result.insert(e.id, e.apiToken);
+                }
+                db.close();
+            }
+            return result;
+        };
+        auto itemsFor = [&](const QString& listId) {
+            QStringList dbPaths;
+            for (const auto& item : std::as_const(keyring.fake.items)) {
+                if (item.attributes.value(QStringLiteral("list_id")) == listId) {
+                    dbPaths.append(item.attributes.value(QStringLiteral("db_path")));
+                }
+            }
+            return dbPaths;
+        };
+        const QString newScope = QFileInfo(newDb).canonicalFilePath();
+
+        const auto loaded = tokens(newDb);
+        QCOMPARE(loaded.value(movedId), QStringLiteral("pat_moved"));
+        QCOMPARE(loaded.value(unscopedId), QStringLiteral("pat_unscoped"));
+        QCOMPARE(loaded.value(sharedId), QString());
+        // The adopted items now belong to the moved database; the other database keeps its own.
+        QCOMPARE(itemsFor(movedId), QStringList{newScope});
+        QCOMPARE(itemsFor(unscopedId), QStringList{newScope});
+        QCOMPARE(itemsFor(sharedId), QStringList{QFileInfo(otherDb).canonicalFilePath()});
+        QCOMPARE(tokens(otherDb).value(sharedId), QStringLiteral("pat_other_db"));
+
+        // Clearing a token also drops a leftover orphan, so it does not come back on the next load.
+        keyring.fake.items.insert(unscoped.path, unscoped);
+        QVERIFY(db.initialize(newDb));
+        QVERIFY(db.saveList(trackerEntry(unscopedId, QString()), 1));
+        db.close();
+        QCOMPARE(tokens(newDb).value(unscopedId), QString());
+        QCOMPARE(itemsFor(unscopedId), QStringList{});
+    }
+
+    void testFallbackFileTokenFollowsDatabaseMovedOutsideApp() {
+        // Without a keyring, credentials.json keys are "<database path>:<list id>". A database renamed outside
+        // the app keeps its tokens; the key of a database that still exists is left alone.
+        QTemporaryDir dir(m_testSandbox.filePath(QStringLiteral("cs_moved_file_XXXXXX")));
+        QVERIFY(dir.isValid());
+        auto& store = gofi::CredentialStore::instance();
+        store.resetDBusConnection();
+        store.setInMemoryMode(false);
+        store.setFallbackFilePath(QString());
+        QVERIFY(!store.isKeyringAvailable());
+        const QString credsPath = dir.filePath(QStringLiteral("credentials.json"));
+        const QString oldDb = dir.filePath(QStringLiteral("old.db"));
+        const QString newDb = dir.filePath(QStringLiteral("new.db"));
+        const QString otherDb = dir.filePath(QStringLiteral("other.db"));
+        const QString movedId = QStringLiteral("cs_moved_file_list");
+        const QString sharedId = QStringLiteral("cs_shared_file_list");
+
+        auto& db = DatabaseManager::instance();
+        QVERIFY(db.initialize(oldDb));
+        QVERIFY(db.saveList(trackerEntry(movedId, QStringLiteral("pat_moved_file")), 0));
+        QVERIFY(db.saveList(trackerEntry(sharedId, QString()), 1));
+        db.close();
+        QVERIFY(db.initialize(otherDb));
+        QVERIFY(db.saveList(trackerEntry(sharedId, QStringLiteral("pat_other_file")), 0));
+        db.close();
+        const QString oldScope = QFileInfo(oldDb).canonicalFilePath();
+        QVERIFY(QFile::rename(oldDb, newDb));
+        const QString newScope = QFileInfo(newDb).canonicalFilePath();
+
+        QHash<QString, QString> loaded;
+        QVERIFY(db.initialize(newDb));
+        for (const auto& e : db.loadLists()) {
+            loaded.insert(e.id, e.apiToken);
+        }
+        db.close();
+        QCOMPARE(loaded.value(movedId), QStringLiteral("pat_moved_file"));
+        QCOMPARE(loaded.value(sharedId), QString());
+
+        const QJsonObject fileTokens = QJsonDocument::fromJson(fileContents(credsPath)).object().value(QStringLiteral("tokens")).toObject();
+        QCOMPARE(fileTokens.value(newScope + QLatin1Char(':') + movedId).toString(), QStringLiteral("pat_moved_file"));
+        QVERIFY(!fileTokens.contains(oldScope + QLatin1Char(':') + movedId));
+        QCOMPARE(fileTokens.value(QFileInfo(otherDb).canonicalFilePath() + QLatin1Char(':') + sharedId).toString(),
+                 QStringLiteral("pat_other_file"));
+        QVERIFY(!fileTokens.contains(newScope + QLatin1Char(':') + sharedId));
+    }
 };
 
 QTEST_MAIN(TestCredentials)

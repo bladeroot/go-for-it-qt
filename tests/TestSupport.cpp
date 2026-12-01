@@ -324,6 +324,18 @@ bool FakeSecretService::handleMessage(const QDBusMessage& msg, const QDBusConnec
         conn.send(reply);
         return true;
     }
+    if (member == QStringLiteral("Get") && msg.interface() == QStringLiteral("org.freedesktop.DBus.Properties")) {
+        const auto it = items.constFind(msg.path());
+        if (it == items.constEnd() || msg.arguments().size() < 2
+            || msg.arguments().at(1).toString() != QStringLiteral("Attributes")) {
+            conn.send(msg.createErrorReply(QStringLiteral("org.freedesktop.DBus.Error.UnknownProperty"), msg.path()));
+            return true;
+        }
+        QDBusMessage reply = msg.createReply();
+        reply << QVariant::fromValue(QDBusVariant(QVariant::fromValue(it->attributes)));
+        conn.send(reply);
+        return true;
+    }
     if (member == QStringLiteral("Delete")) {
         const QString path = msg.path();
         items.remove(path);

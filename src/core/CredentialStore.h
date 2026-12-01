@@ -117,6 +117,17 @@ private:
     QString loadFromKeyring(const QString& listId);
     bool deleteFromKeyring(const QString& listId);
 
+    // Tokens of this list left under another database path: no db_path (unreleased builds before tokens
+    // were scoped) or a database file that no longer exists (renamed or moved outside the app). A path
+    // that still exists belongs to another database (a copy) and is never taken over.
+    bool isOrphanedScope(const QString& dbPath) const;
+    std::optional<QMap<QString, QString>> keyringItemAttributes(const QString& itemPath) const;
+    QString readKeyringSecret(const QString& itemPath, const QString& sessionPath) const;
+    QList<QDBusObjectPath> orphanedKeyringItems(const QString& listId);
+    QStringList orphanedFileKeys(const QString& listId, const QJsonObject& tokens) const;
+    QString loadOrphanedToken(const QString& listId);
+    void deleteOrphanedTokens(const QString& listId);
+
     // Fallback file operations (JSON, 0600 file permissions)
     bool storeInFile(const QString& listId, const QString& token);
     QString loadFromFile(const QString& listId) const;

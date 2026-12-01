@@ -52,7 +52,12 @@ QVector<TodoListEntry> ListRepository::loadLists() const {
         e.jiraUrl = q.value(7).toString();
         e.jiraUser = q.value(8).toString();
         e.jiraJql = q.value(9).toString();
-        e.apiToken = CredentialStore::instance().loadToken(e.id);
+        // Local lists have no token: don't ask the keyring for one (a blocking D-Bus round trip per list).
+        const bool localList = e.provider.isEmpty() || e.provider == QStringLiteral("SQLite")
+            || e.provider == QStringLiteral("Todo.txt");
+        if (!localList) {
+            e.apiToken = CredentialStore::instance().loadToken(e.id);
+        }
         if (e.apiToken.isEmpty()) {
             const QString legacyToken = q.value(10).toString();
             if (!legacyToken.isEmpty()) {
