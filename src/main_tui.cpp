@@ -8,7 +8,7 @@
 #include <QTextStream>
 
 #ifndef GOFI_VERSION
-#define GOFI_VERSION "2.0.7"
+#define GOFI_VERSION "2.0.8"
 #endif
 
 int main(int argc, char* argv[]) {

@@ -24,6 +24,11 @@
     </ul>
   </description>
   <releases>
+    <release version="2.0.8" date="2026-12-01">
+      <description>
+        <p>Release 2.0.8: user data moves from the doubled ~/.local/share/go-for-it-qt/go-for-it-qt directory to ~/.local/share/go-for-it-qt, and tracker tokens are kept when the database file is renamed or moved.</p>
+      </description>
+    </release>
     <release version="2.0.7" date="2026-12-01">
       <description>
         <p>Release 2.0.7: Todoist works again (API v1), the window opens at once while the wallet password is asked, and window positions, the ambient sound, due reminders and next/previous task navigation are fixed.</p>
