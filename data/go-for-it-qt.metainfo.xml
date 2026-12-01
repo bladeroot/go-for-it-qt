@@ -24,6 +24,11 @@
     </ul>
   </description>
   <releases>
+    <release version="2.0.7" date="2026-12-01">
+      <description>
+        <p>Release 2.0.7: Todoist works again (API v1), the window opens at once while the wallet password is asked, and window positions, the ambient sound, due reminders and next/previous task navigation are fixed.</p>
+      </description>
+    </release>
     <release version="2.0.6" date="2026-11-26">
       <description>
         <p>Release 2.0.6: lists are switched from a toolbar menu, where checkboxes show several lists together, and the terminal UI list picker adds lists to the current view.</p>

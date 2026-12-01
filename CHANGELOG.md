@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [2.0.7] - 2026-12-01
+
 ### Fixed
 - Next/previous task (Alt+Down/Up, tray, mini player) stays within the filtered list (KB-143).
 - The mini player's pin button hint says what it does instead of naming Ctrl+M (KB-144).

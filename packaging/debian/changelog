@@ -1,3 +1,19 @@
+go-for-it-qt (2.0.7-1) unstable; urgency=medium
+
+  * Release 2.0.7.
+  * Todoist: use API v1 (REST v2 is shut down); existing tasks move to the
+    new ids automatically.
+  * The window opens at once while the wallet password is asked; tracker
+    lists sync with their tokens afterwards. Tokens saved while the wallet
+    is closed reach the keyring; unchanged tokens are not rewritten.
+  * KDE Plasma (Wayland): the main window position is restored; window
+    tracking keeps working after the mini player was shown repeatedly.
+  * Next/previous task follows the filtered list; due reminders repeat
+    daily; the ambient sound is remembered; double-clicking a task no
+    longer stops a running timer.
+
+ -- Yurii Myronchuk <bladeroot@gmail.com>  Tue, 01 Dec 2026 12:00:00 +0100
+
 go-for-it-qt (2.0.6-1) unstable; urgency=medium
 
   * Release 2.0.6.
