@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- User data (database, fallback credentials file, user translations) lives in `~/.local/share/go-for-it-qt` instead of `~/.local/share/go-for-it-qt/go-for-it-qt`. The old directory is moved there on the first start; tracker tokens follow the database.
+
 ### Fixed
 - Tracker tokens are kept when the database file is renamed or moved outside the app (KB-158).
 
