@@ -1,4 +1,5 @@
 #include "core/AppController.h"
+#include "core/AppPaths.h"
 #include "tui/TuiApp.h"
 #include <QApplication>
 #include <QCommandLineOption>
@@ -30,6 +31,8 @@ int main(int argc, char* argv[]) {
     QApplication::setApplicationDisplayName(QStringLiteral("Go for It Qt"));
     QApplication::setApplicationVersion(QStringLiteral(GOFI_VERSION));
     QApplication::setOrganizationName(QStringLiteral("go-for-it-qt"));
+    // Before anything reads the data directory (translations, database).
+    gofi::AppPaths::migrateLegacyDataDir();
     if (!QStandardPaths::locate(QStandardPaths::ApplicationsLocation, QStringLiteral("go-for-it-qt.desktop")).isEmpty()) {
         QApplication::setDesktopFileName(QStringLiteral("go-for-it-qt"));
     }

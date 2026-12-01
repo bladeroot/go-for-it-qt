@@ -9,9 +9,11 @@
 
 #include <QDBusConnection>
 #include <QDBusMessage>
+#include <QDir>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSettings>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QTcpServer>
@@ -1204,6 +1206,76 @@ private slots:
         db.close();
         QCOMPARE(tokens(newDb).value(unscopedId), QString());
         QCOMPARE(itemsFor(unscopedId), QStringList{});
+    }
+
+    void testDoubledDataDirectoryIsMovedUp() {
+        // Qt's AppDataLocation is <data>/<organization>/<application>, and both are "go-for-it-qt", so the
+        // data lived in ~/.local/share/go-for-it-qt/go-for-it-qt. It now lives one level up; an existing
+        // doubled directory is moved there on start, with its database, tokens and translations.
+        const QString dataRoot = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+            + QStringLiteral("/go-for-it-qt");
+        QVERIFY(dataRoot.startsWith(m_testSandbox.path()));
+        const QString legacyDir = dataRoot + QStringLiteral("/go-for-it-qt");
+        QVERIFY(QDir(dataRoot).removeRecursively());
+        QVERIFY(QDir().mkpath(legacyDir + QStringLiteral("/translations")));
+        QSettings boot(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("go-for-it-qt"), QStringLiteral("settings"));
+        boot.remove(QStringLiteral("Storage/databasePath"));
+        boot.sync();
+
+        auto& store = gofi::CredentialStore::instance();
+        store.resetDBusConnection();
+        store.setInMemoryMode(false);
+        store.setFallbackFilePath(QString());
+        QVERIFY(!store.isKeyringAvailable());
+
+        const QString listId = QStringLiteral("cs_doubled_dir_list");
+        auto& db = DatabaseManager::instance();
+        QVERIFY(db.initialize(legacyDir + QStringLiteral("/goforit.db")));
+        QVERIFY(db.saveList(trackerEntry(listId, QStringLiteral("pat_doubled_dir")), 0));
+        db.close();
+        {
+            QFile f(legacyDir + QStringLiteral("/translations/xx.json"));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("{}");
+        }
+
+        QVERIFY(db.initialize());
+        QCOMPARE(db.databasePath(), dataRoot + QStringLiteral("/goforit.db"));
+        QString token = QStringLiteral("<not loaded>");
+        for (const auto& e : db.loadLists()) {
+            if (e.id == listId) {
+                token = e.apiToken;
+            }
+        }
+        db.close();
+        QCOMPARE(token, QStringLiteral("pat_doubled_dir"));
+        QVERIFY(!QFileInfo::exists(legacyDir));
+        QVERIFY(QFileInfo::exists(dataRoot + QStringLiteral("/translations/xx.json")));
+
+        // A database set explicitly inside the doubled directory follows the move.
+        QVERIFY(QDir().mkpath(legacyDir));
+        QVERIFY(db.initialize(legacyDir + QStringLiteral("/custom.db")));
+        QVERIFY(db.saveList(trackerEntry(QStringLiteral("cs_doubled_custom"), QString()), 0));
+        db.close();
+        boot.setValue(QStringLiteral("Storage/databasePath"), legacyDir + QStringLiteral("/custom.db"));
+        boot.sync();
+        QVERIFY(db.initialize());
+        QCOMPARE(db.databasePath(), dataRoot + QStringLiteral("/custom.db"));
+        db.close();
+        boot.sync();
+        QCOMPARE(boot.value(QStringLiteral("Storage/databasePath")).toString(), dataRoot + QStringLiteral("/custom.db"));
+        boot.remove(QStringLiteral("Storage/databasePath"));
+        boot.sync();
+
+        // Nothing is overwritten: with a database in both places the doubled directory stays and is used.
+        QVERIFY(QDir().mkpath(legacyDir));
+        QVERIFY(QFile::copy(dataRoot + QStringLiteral("/custom.db"), legacyDir + QStringLiteral("/goforit.db")));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("AppPaths: not moving")));
+        QVERIFY(db.initialize());
+        QCOMPARE(db.databasePath(), legacyDir + QStringLiteral("/goforit.db"));
+        db.close();
+        QVERIFY(QFileInfo::exists(dataRoot + QStringLiteral("/goforit.db")));
+        QVERIFY(QDir(dataRoot).removeRecursively());
     }
 
     void testFallbackFileTokenFollowsDatabaseMovedOutsideApp() {

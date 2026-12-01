@@ -1,5 +1,6 @@
 #include "CredentialStore.h"
 #include "DatabaseManager.h"
+#include "AppPaths.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -169,8 +170,7 @@ QString CredentialStore::defaultFallbackFilePath() const {
     if (!dbPath.isEmpty() && dbPath != QStringLiteral(":memory:")) {
         return QFileInfo(dbPath).dir().filePath(QStringLiteral("credentials.json"));
     }
-    const QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    return dataDir + QStringLiteral("/credentials.json");
+    return AppPaths::dataDir() + QStringLiteral("/credentials.json");
 }
 
 QList<QDBusObjectPath> CredentialStore::unlockObjects(const QList<QDBusObjectPath>& locked) {

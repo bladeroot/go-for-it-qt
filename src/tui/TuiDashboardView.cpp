@@ -1,5 +1,6 @@
 #include "tui/TuiDashboardView.h"
 #include "tui/TuiUtils.h"
+#include "core/AppPaths.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QStandardPaths>
@@ -16,7 +17,7 @@ TuiDashboardView::TuiDashboardView(AppController* controller)
 QString TuiDashboardView::defaultBillingExportPath(const QString& filename) {
     QString dir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     if (dir.isEmpty() || !QDir(dir).exists()) {
-        dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+        dir = gofi::AppPaths::dataDir();
     }
     if (dir.isEmpty() || !QDir(dir).exists()) {
         dir = QDir::homePath();

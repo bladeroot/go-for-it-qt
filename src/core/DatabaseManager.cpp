@@ -1,4 +1,5 @@
 #include "DatabaseManager.h"
+#include "AppPaths.h"
 #include "CredentialStore.h"
 #include "DatabaseBackup.h"
 #include "DatabaseSchema.h"
@@ -55,13 +56,17 @@ void DatabaseManager::close() {
 bool DatabaseManager::initialize(const QString& customDbPath) {
     QString targetPath = customDbPath;
     if (targetPath.isEmpty()) {
+        // Before Storage/databasePath is read: the migration may point it at the moved database.
+        AppPaths::migrateLegacyDataDir();
         QSettings boot(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("go-for-it-qt"), QStringLiteral("settings"));
         const QString configuredPath = boot.value(QStringLiteral("Storage/databasePath")).toString().trimmed();
         if (!configuredPath.isEmpty()) {
             targetPath = configuredPath;
             QFileInfo(targetPath).dir().mkpath(QStringLiteral("."));
         } else {
-            const QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+            // A doubled directory that could not be moved keeps being used rather than starting empty.
+            const QString legacyDb = AppPaths::legacyDataDir() + QStringLiteral("/goforit.db");
+            const QString dataDir = QFileInfo::exists(legacyDb) ? AppPaths::legacyDataDir() : AppPaths::dataDir();
             QDir().mkpath(dataDir);
             QFile::setPermissions(dataDir, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
             targetPath = dataDir + QStringLiteral("/goforit.db");

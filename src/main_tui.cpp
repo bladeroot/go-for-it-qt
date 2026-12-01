@@ -1,4 +1,5 @@
 #include "core/AppController.h"
+#include "core/AppPaths.h"
 #include "tui/TuiApp.h"
 #include <QCommandLineOption>
 #include <QCommandLineParser>
@@ -28,6 +29,8 @@ int main(int argc, char* argv[]) {
     QGuiApplication::setApplicationName(QStringLiteral("go-for-it-qt"));
     QGuiApplication::setApplicationVersion(QStringLiteral(GOFI_VERSION));
     QGuiApplication::setOrganizationName(QStringLiteral("go-for-it-qt"));
+    // Before anything reads the data directory (translations, database).
+    gofi::AppPaths::migrateLegacyDataDir();
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("Go for It Qt — Terminal UI (TUI) with Vim keybindings"));

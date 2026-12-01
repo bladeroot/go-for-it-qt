@@ -1,4 +1,5 @@
 #include "JsonTranslator.h"
+#include "AppPaths.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -49,8 +50,8 @@ void JsonTranslator::reloadTranslations() {
         loadTranslationsFromDirectory(appDir + QStringLiteral("/data/translations"));
     }
 
-    // 5. User app data location (AppDataLocation/translations) — overrides system & dev
-    const QString appDataTranslations = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/translations");
+    // 5. User data directory (~/.local/share/go-for-it-qt/translations) — overrides system & dev
+    const QString appDataTranslations = AppPaths::dataDir() + QStringLiteral("/translations");
     loadTranslationsFromDirectory(appDataTranslations);
 
     // 6. Environment variable override (highest priority)
