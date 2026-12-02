@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Two Todoist sync error messages are translated (KB-160).
+
 ### Changed
 - Tracker tokens are read from the keyring in one request at start instead of several requests per tracker list (KB-159).
 
