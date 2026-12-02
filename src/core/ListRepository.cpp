@@ -40,6 +40,8 @@ QVector<TodoListEntry> ListRepository::loadLists() const {
         return result;
     }
     const QString currentDbPath = databasePath();
+    QStringList remoteIds;
+    QHash<QString, QString> legacyTokens;
     while (q.next()) {
         TodoListEntry e;
         e.id = q.value(0).toString();
@@ -52,25 +54,28 @@ QVector<TodoListEntry> ListRepository::loadLists() const {
         e.jiraUrl = q.value(7).toString();
         e.jiraUser = q.value(8).toString();
         e.jiraJql = q.value(9).toString();
-        // Local lists have no token: don't ask the keyring for one (a blocking D-Bus round trip per list).
+        // Local lists have no token; tracker tokens are read below, all at once.
         const bool localList = e.provider.isEmpty() || e.provider == QStringLiteral("SQLite")
             || e.provider == QStringLiteral("Todo.txt");
         if (!localList) {
-            e.apiToken = CredentialStore::instance().loadToken(e.id);
+            remoteIds.append(e.id);
         }
-        if (e.apiToken.isEmpty()) {
-            const QString legacyToken = q.value(10).toString();
-            if (!legacyToken.isEmpty()) {
-                e.apiToken = legacyToken;
-                CredentialStore::instance().storeToken(e.id, legacyToken);
-            }
-        }
+        legacyTokens.insert(e.id, q.value(10).toString());
         e.autoWorklog = q.value(11).toInt() != 0;
         e.statusMapping = deserializeStatusMapping(q.value(12).toString());
         e.priorityMapping = deserializePriorityMapping(q.value(13).toString());
         e.syncStatusToRemote = q.value(14).toInt() != 0;
         e.directoryPath = currentDbPath;
         result.append(std::move(e));
+    }
+    const QHash<QString, QString> tokens = CredentialStore::instance().loadTokens(remoteIds);
+    for (TodoListEntry& e : result) {
+        e.apiToken = tokens.value(e.id);
+        const QString legacyToken = legacyTokens.value(e.id);
+        if (e.apiToken.isEmpty() && !legacyToken.isEmpty()) {
+            e.apiToken = legacyToken;
+            CredentialStore::instance().storeToken(e.id, legacyToken);
+        }
     }
     return result;
 }

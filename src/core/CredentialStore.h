@@ -6,6 +6,7 @@
 #include <QDBusObjectPath>
 #include <QDBusVariant>
 #include <QHash>
+#include <QSet>
 #include <QJsonObject>
 #include <QMap>
 #include <QObject>
@@ -78,6 +79,8 @@ public:
 
     // Token operations
     [[nodiscard]] QString loadToken(const QString& listId);
+    // loadToken() for several lists with one keyring search and one secret request in total.
+    [[nodiscard]] QHash<QString, QString> loadTokens(const QStringList& listIds);
     bool storeToken(const QString& listId, const QString& token);
     bool deleteToken(const QString& listId);
     bool removeListCredentials(const QString& listId);
@@ -126,6 +129,12 @@ private:
     QList<QDBusObjectPath> orphanedKeyringItems(const QString& listId);
     QStringList orphanedFileKeys(const QString& listId, const QJsonObject& tokens) const;
     QString loadOrphanedToken(const QString& listId);
+    struct KeyringSnapshot {
+        QHash<QString, QString> tokens;  // list id -> token of the current database
+        QSet<QString> orphaned;          // list ids with a leftover under an old database path
+    };
+    KeyringSnapshot readKeyringTokens(const QStringList& listIds);
+    QString fileTokenFrom(const QJsonObject& tokens, const QString& listId) const;
     void deleteOrphanedTokens(const QString& listId);
 
     // Fallback file operations (JSON, 0600 file permissions)

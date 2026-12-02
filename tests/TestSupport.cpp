@@ -141,6 +141,7 @@ bool FakeSecretService::handleMessage(const QDBusMessage& msg, const QDBusConnec
         return false;
     }
     const QString member = msg.member();
+    ++calls[member];
     if (member == QStringLiteral("OpenSession")) {
         QDBusMessage reply = msg.createReply();
         reply << QVariant::fromValue(QDBusVariant(QString()))
@@ -304,6 +305,43 @@ bool FakeSecretService::handleMessage(const QDBusMessage& msg, const QDBusConnec
         } else {
             complete();
         }
+        return true;
+    }
+    if (member == QStringLiteral("GetSecrets") && !supportsGetSecrets) {
+        conn.send(msg.createErrorReply(QStringLiteral("org.freedesktop.DBus.Error.UnknownMethod"), member));
+        return true;
+    }
+    if (member == QStringLiteral("GetSecrets")) {
+        QList<QDBusObjectPath> requested;
+        QDBusObjectPath session;
+        if (msg.arguments().size() > 1) {
+            const QVariant v = msg.arguments().at(0);
+            if (v.canConvert<QDBusArgument>()) {
+                v.value<QDBusArgument>() >> requested;
+            } else {
+                requested = qdbus_cast<QList<QDBusObjectPath>>(v);
+            }
+            session = msg.arguments().at(1).value<QDBusObjectPath>();
+        }
+        QDBusArgument secrets;
+        secrets.beginMap(QMetaType::fromType<QDBusObjectPath>(), QMetaType::fromType<gofi::SecretServiceSecret>());
+        for (const auto& item : requested) {
+            // Locked or unknown items are left out of the answer, as real services do.
+            if (lockedPaths.contains(item.path()) || !items.contains(item.path())) {
+                continue;
+            }
+            gofi::SecretServiceSecret sec;
+            sec.session = session;
+            sec.value = items.value(item.path()).secretValue;
+            sec.contentType = QStringLiteral("text/plain");
+            secrets.beginMapEntry();
+            secrets << item << sec;
+            secrets.endMapEntry();
+        }
+        secrets.endMap();
+        QDBusMessage reply = msg.createReply();
+        reply << QVariant::fromValue(secrets);
+        conn.send(reply);
         return true;
     }
     if (member == QStringLiteral("GetSecret")) {

@@ -18,13 +18,23 @@ void ListManagerModel::reloadCredentials() {
     if (!DatabaseManager::instance().isOpen()) {
         return;
     }
+    const auto isRemote = [](const TodoListEntry& e) {
+        return !e.id.isEmpty() && !e.provider.isEmpty() && e.provider != QStringLiteral("SQLite")
+            && e.provider != QStringLiteral("Todo.txt");
+    };
+    QStringList remoteIds;
+    for (const TodoListEntry& e : std::as_const(m_entries)) {
+        if (isRemote(e)) {
+            remoteIds.append(e.id);
+        }
+    }
+    const QHash<QString, QString> tokens = CredentialStore::instance().loadTokens(remoteIds);
     QStringList changed;
     for (TodoListEntry& e : m_entries) {
-        if (e.id.isEmpty() || e.provider == QStringLiteral("SQLite") || e.provider == QStringLiteral("Todo.txt")
-            || e.provider.isEmpty()) {
+        if (!isRemote(e)) {
             continue;
         }
-        const QString token = CredentialStore::instance().loadToken(e.id);
+        const QString token = tokens.value(e.id);
         if (!token.isEmpty() && token != e.apiToken) {
             e.apiToken = token;
             changed << e.id;

@@ -1208,6 +1208,62 @@ private slots:
         QCOMPARE(itemsFor(unscopedId), QStringList{});
     }
 
+    void testLoadingListsReadsKeyringOncePerDatabase() {
+        // Loading the lists must not cost a session, a search and a secret request per tracker list:
+        // with a slow or busy wallet every round trip delays the start (and runs a nested event loop).
+        PrivateDBus bus;
+        if (bus.address.isEmpty()) {
+            QSKIP("dbus-daemon is not available");
+        }
+        QTemporaryDir dir(m_testSandbox.filePath(QStringLiteral("cs_batch_XXXXXX")));
+        QVERIFY(dir.isValid());
+        FakeKeyring keyring(bus, QStringLiteral("cs_batch"), dir.filePath(QStringLiteral("credentials.json")));
+        QVERIFY(keyring.ok);
+        const QString dbPath = dir.filePath(QStringLiteral("batch.db"));
+        const QStringList ids{QStringLiteral("cs_batch_a"), QStringLiteral("cs_batch_b"),
+                              QStringLiteral("cs_batch_c"), QStringLiteral("cs_batch_d")};
+
+        auto& db = DatabaseManager::instance();
+        QVERIFY(db.initialize(dbPath));
+        for (int i = 0; i < ids.size(); ++i) {
+            QVERIFY(db.saveList(trackerEntry(ids.at(i), QStringLiteral("pat_batch_%1").arg(i)), i));
+        }
+        db.close();
+
+        QVERIFY(db.initialize(dbPath));
+        gofi::CredentialStore::instance().resetPromptState();  // nothing cached from the saves
+        keyring.fake.calls.clear();
+        QHash<QString, QString> loaded;
+        for (const auto& e : db.loadLists()) {
+            loaded.insert(e.id, e.apiToken);
+        }
+        db.close();
+        for (int i = 0; i < ids.size(); ++i) {
+            QCOMPARE(loaded.value(ids.at(i)), QStringLiteral("pat_batch_%1").arg(i));
+        }
+        const auto& calls = keyring.fake.calls;
+        QVERIFY2(calls.value(QStringLiteral("OpenSession")) <= 1,
+                 qPrintable(QStringLiteral("OpenSession called %1 times").arg(calls.value(QStringLiteral("OpenSession")))));
+        QVERIFY2(calls.value(QStringLiteral("SearchItems")) <= 2,
+                 qPrintable(QStringLiteral("SearchItems called %1 times").arg(calls.value(QStringLiteral("SearchItems")))));
+        QVERIFY2(calls.value(QStringLiteral("GetSecret")) + calls.value(QStringLiteral("GetSecrets")) <= 1,
+                 qPrintable(QStringLiteral("%1 GetSecret + %2 GetSecrets calls").arg(calls.value(QStringLiteral("GetSecret")))
+                                .arg(calls.value(QStringLiteral("GetSecrets")))));
+
+        // A service without GetSecrets still yields every token.
+        keyring.fake.supportsGetSecrets = false;
+        QVERIFY(db.initialize(dbPath));
+        gofi::CredentialStore::instance().resetPromptState();
+        loaded.clear();
+        for (const auto& e : db.loadLists()) {
+            loaded.insert(e.id, e.apiToken);
+        }
+        db.close();
+        for (int i = 0; i < ids.size(); ++i) {
+            QCOMPARE(loaded.value(ids.at(i)), QStringLiteral("pat_batch_%1").arg(i));
+        }
+    }
+
     void testDoubledDataDirectoryIsMovedUp() {
         // Qt's AppDataLocation is <data>/<organization>/<application>, and both are "go-for-it-qt", so the
         // data lived in ~/.local/share/go-for-it-qt/go-for-it-qt. It now lives one level up; an existing

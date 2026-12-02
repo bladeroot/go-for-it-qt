@@ -200,6 +200,8 @@ public:
     int createCalls = 0;             // CreateItem calls, answered with a prompt or not
     bool promptAnswered = false;     // the (possibly delayed) unlock prompt has sent Completed
     QList<QDBusObjectPath> pendingUnlock;
+    QHash<QString, int> calls;       // method calls per member name
+    bool supportsGetSecrets = true;  // Service.GetSecrets (batch); without it clients fall back to GetSecret
     static constexpr const char* CollectionPath = "/org/freedesktop/secrets/collection/fake";
     int nextId = 0;
 
