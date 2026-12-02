@@ -651,5 +651,7 @@
   "📊 Export CSV": "📊 Exportar CSV",
   "📊 Productivity Dashboard & Reports": "📊 Panel de productividad e informes",
   "📋 ACTIVE TASKS WORKED": "📋 TAREAS ACTIVAS TRABAJADAS",
-  "Waiting for the keyring to be unlocked...": "Esperando a que se desbloquee el llavero..."
+  "Waiting for the keyring to be unlocked...": "Esperando a que se desbloquee el llavero...",
+  "cannot translate old Todoist ids (%1)": "no se pudieron convertir los identificadores antiguos de Todoist (%1)",
+  "database error": "error de base de datos"
 }

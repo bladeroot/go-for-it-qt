@@ -651,5 +651,7 @@
   "📊 Export CSV": "📊 Експорт CSV",
   "📊 Productivity Dashboard & Reports": "📊 Панель продуктивності та звіти",
   "📋 ACTIVE TASKS WORKED": "📋 АКТИВНІ ЗАДАЧІ В РОБОТІ",
-  "Waiting for the keyring to be unlocked...": "Очікування розблокування сховища паролів..."
+  "Waiting for the keyring to be unlocked...": "Очікування розблокування сховища паролів...",
+  "cannot translate old Todoist ids (%1)": "не вдалося перетворити старі ідентифікатори Todoist (%1)",
+  "database error": "помилка бази даних"
 }

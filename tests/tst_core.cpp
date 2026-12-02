@@ -30,6 +30,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QDesktopServices>
+#include <QDirIterator>
 #include <QNetworkProxy>
 #include <QTimeZone>
 #include <QWindow>
@@ -3476,6 +3477,65 @@ private slots:
             for (auto it = obj.begin(); it != obj.end(); ++it) present.insert(it.key());
             for (const QString& k : keys) {
                 if (!present.contains(k)) missing << lang + QStringLiteral(": ") + k;
+            }
+        }
+        QVERIFY2(missing.isEmpty(), qPrintable(QString::number(missing.size()) + QStringLiteral(" missing: ")
+                                               + missing.join(QStringLiteral(" | "))));
+    }
+
+    // Every user-visible source string (tr / qsTr / QCoreApplication::translate literal in src/ and qml/)
+    // must be a key in all five dictionaries: a missing key shows English in the middle of a translated
+    // UI, and nothing else notices it (strings used to be listed here by hand, which missed some).
+    void testEverySourceStringIsTranslated() {
+        const QString sourceDir = QString::fromUtf8(GOFI_SOURCE_DIR);
+        static const QRegularExpression trCall(QStringLiteral(
+            "\\b(?:qsTr|tr)\\(\\s*(?:QStringLiteral\\()?\"((?:[^\"\\\\]|\\\\.)*)\""
+            "|QCoreApplication::translate\\(\\s*\"[^\"]*\"\\s*,\\s*\"((?:[^\"\\\\]|\\\\.)*)\""));
+        const auto unescape = [](const QString& literal) {
+            QString out;
+            for (int i = 0; i < literal.size(); ++i) {
+                QChar c = literal.at(i);
+                if (c == QLatin1Char('\\') && i + 1 < literal.size()) {
+                    const QChar n = literal.at(++i);
+                    c = n == QLatin1Char('n') ? QChar(QLatin1Char('\n')) : n == QLatin1Char('t') ? QChar(QLatin1Char('\t')) : n;
+                }
+                out.append(c);
+            }
+            return out;
+        };
+        QMap<QString, QString> sourceStrings;  // string -> first file using it
+        for (const QString& sub : {QStringLiteral("src"), QStringLiteral("qml")}) {
+            QDirIterator it(sourceDir + QLatin1Char('/') + sub,
+                            {QStringLiteral("*.cpp"), QStringLiteral("*.h"), QStringLiteral("*.qml")},
+                            QDir::Files, QDirIterator::Subdirectories);
+            while (it.hasNext()) {
+                QFile f(it.next());
+                QVERIFY2(f.open(QIODevice::ReadOnly), qPrintable(f.fileName()));
+                const QString text = QString::fromUtf8(f.readAll());
+                for (auto m = trCall.globalMatch(text); m.hasNext();) {
+                    const auto match = m.next();
+                    const QString key = unescape(match.captured(1).isNull() ? match.captured(2) : match.captured(1));
+                    if (!key.isEmpty() && !sourceStrings.contains(key)) {
+                        sourceStrings.insert(key, QDir(sourceDir).relativeFilePath(f.fileName()));
+                    }
+                }
+            }
+        }
+        QVERIFY2(sourceStrings.size() > 300, qPrintable(QStringLiteral("only %1 source strings found").arg(sourceStrings.size())));
+
+        QStringList missing;
+        const QString dir = QCoreApplication::applicationDirPath() + QStringLiteral("/data/translations/");
+        for (const QString& lang : {QStringLiteral("uk"), QStringLiteral("de"), QStringLiteral("fr"),
+                                    QStringLiteral("es"), QStringLiteral("it")}) {
+            QFile f(dir + lang + QStringLiteral(".json"));
+            QVERIFY2(f.open(QIODevice::ReadOnly), qPrintable(f.fileName()));
+            const QJsonObject obj = QJsonDocument::fromJson(f.readAll()).object();
+            QSet<QString> present;  // by iteration, see testStringsAddedSince201AreTranslated
+            for (auto it = obj.begin(); it != obj.end(); ++it) present.insert(it.key());
+            for (auto it = sourceStrings.cbegin(); it != sourceStrings.cend(); ++it) {
+                if (!present.contains(it.key())) {
+                    missing << QStringLiteral("%1: \"%2\" (%3)").arg(lang, it.key(), it.value());
+                }
             }
         }
         QVERIFY2(missing.isEmpty(), qPrintable(QString::number(missing.size()) + QStringLiteral(" missing: ")
