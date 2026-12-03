@@ -782,6 +782,47 @@ private slots:
         server.close();
     }
 
+    // A task deleted before the switch to API v1 has no new id: /id_mappings leaves it out, the task is closed
+    // and keeps its old key. Every later sync asked /id_mappings about it again (and stopped if that failed).
+    void testTodoistDoesNotAskAgainForUntranslatableIds() {
+        QTcpServer server;
+        if (!server.listen(QHostAddress::LocalHost, 0)) QSKIP("Cannot bind to loopback port in restricted sandbox");
+        TodoistFake fake;
+        fake.routes.insert("/api/v1/id_mappings/tasks/111,222", R"([{"old_id":"111","new_id":"6Xkept"}])");
+        fake.routes.insert("/api/v1/tasks", R"({"results":[
+            {"id":"6Xkept","content":"Kept task","description":"","checked":false,"priority":4,"labels":[]}
+          ],"next_cursor":null})");
+        serveTodoist(server, fake);
+
+        const QString testDb = m_testSandbox.filePath(QStringLiteral("todoist_untranslatable.db"));
+        QFile::remove(testDb);
+        DatabaseManager& db = DatabaseManager::instance();
+        QVERIFY(db.initialize(testDb));
+        const TodoListEntry entry = todoistEntry(server, QStringLiteral("todoist_untranslatable"));
+        QVERIFY(db.saveList(entry, 0));
+        for (const QString& id : {QStringLiteral("111"), QStringLiteral("222")}) {
+            TxtTask old = TxtTask::fromSimpleTxt(QStringLiteral("TD#%1 Old task %1").arg(id), false, false);
+            old.setJiraKey(QStringLiteral("TD#") + id);
+            QVERIFY(db.insertTask(entry.id, old, 0) >= 0);
+        }
+
+        IssueTrackerService svc;
+        QSignalSpy failSpy(&svc, &IssueTrackerService::syncFailed);
+        svc.syncListIssues(entry);
+        QTRY_VERIFY_WITH_TIMEOUT(!svc.isSyncing(), 10000);
+        QVERIFY(failSpy.isEmpty());
+        QCOMPARE(db.loadTasks(entry.id, true).size(), 1);
+        QCOMPARE(db.loadTasks(entry.id, true).first().jiraKey(), QStringLiteral("TD#222"));
+
+        fake.requests.clear();
+        svc.syncListIssues(entry);
+        QTRY_VERIFY_WITH_TIMEOUT(!svc.isSyncing(), 10000);
+        QVERIFY2(failSpy.isEmpty(), qPrintable(failSpy.isEmpty() ? QString() : failSpy.first().at(1).toString()));
+        QCOMPARE(fake.requests, QStringList{QStringLiteral("GET /api/v1/tasks?limit=200")});
+        DatabaseManager::instance().close();
+        server.close();
+    }
+
     // If the old ids cannot be translated the sync stops before touching any task.
     void testTodoistSyncStopsWhenIdsCannotBeTranslated() {
         QTcpServer server;

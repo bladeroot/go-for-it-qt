@@ -111,6 +111,15 @@ QVariantList IssueTrackerService::parseTodoistStatuses(const QVariantMap& existi
     return list;
 }
 
+namespace {
+QString todoistUntranslatableKey(const QString& listId) {
+    return QStringLiteral("todoist_untranslatable_ids/") + listId;
+}
+QStringList todoistUntranslatableIds(const QString& listId) {
+    return DatabaseManager::instance().getSetting(todoistUntranslatableKey(listId)).toString().split(QLatin1Char(','), Qt::SkipEmptyParts);
+}
+} // namespace
+
 struct IssueTrackerService::TodoistIdBatch {
     QString kind;        // id_mappings object type: tasks, projects, sections
     QString queryParam;  // empty: stored task keys; else the list query parameter to replace
@@ -173,10 +182,14 @@ void IssueTrackerService::migrateTodoistIds(const TodoListEntry& entry,
 
     QStringList legacyTaskIds;
     DatabaseManager& db = DatabaseManager::instance();
+    // Ids Todoist did not translate earlier (tasks deleted before the switch to API v1) keep their old key:
+    // they are not asked again on every sync.
+    const QStringList untranslatable = todoistUntranslatableIds(entry.id);
     for (const bool doneTasks : {false, true}) {
         for (const TxtTask& t : db.loadTasks(entry.id, doneTasks)) {
             const QString id = todoistTaskId(t.jiraKey());
-            if (t.jiraKey().startsWith(QStringLiteral("TD#")) && isLegacyTodoistId(id) && !legacyTaskIds.contains(id)) {
+            if (t.jiraKey().startsWith(QStringLiteral("TD#")) && isLegacyTodoistId(id) && !legacyTaskIds.contains(id)
+                && !untranslatable.contains(id)) {
                 legacyTaskIds.append(id);
             }
         }
@@ -241,6 +254,11 @@ void IssueTrackerService::migrateTodoistIdBatch(const TodoListEntry& entry,
                 done(false, tr("database error"));
                 return;
             }
+            QStringList untranslatable = todoistUntranslatableIds(entry.id);
+            for (const QString& id : batch.ids) {
+                if (!mapped.contains(id) && !untranslatable.contains(id)) untranslatable.append(id);
+            }
+            db.setSetting(todoistUntranslatableKey(entry.id), untranslatable.join(QLatin1Char(',')));
         }
         migrateTodoistIdBatch(entry, state, batches, done);
     });
