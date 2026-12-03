@@ -30,6 +30,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QSignalSpy>
+#include <QSqlDatabase>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QObject>
@@ -2096,6 +2098,100 @@ private slots:
         server.close();
     }
 
+
+    // KB-164: status, description and comment changes for a tracker were sent once; a failed request (or a
+    // closed app) lost them, and a lost status change was even undone locally by the next sync. They now go
+    // through the remote_outbox table: kept until the tracker confirms them, sent again after each successful
+    // sync, protected from being overwritten while queued, claimed so a second process (GUI and TUI on one
+    // database) does not send them too, and dropped after MaxOutboxAttempts.
+    void testRemoteChangesAreQueuedUntilConfirmed() {
+        const QString dbPath = m_testSandbox.filePath(QStringLiteral("outbox.db"));
+        QFile::remove(dbPath);
+        DatabaseManager& db = DatabaseManager::instance();
+        QVERIFY(db.initialize(dbPath));
+        TodoListEntry entry;
+        entry.id = QStringLiteral("ob_jira");
+        entry.name = QStringLiteral("Outbox Jira");
+        entry.provider = QStringLiteral("Jira");
+        entry.jiraUrl = QStringLiteral("https://example.invalid");
+        entry.apiToken = QStringLiteral("token");
+        entry.syncStatusToRemote = true;
+        QVERIFY(db.saveList(entry, 0));
+        QVERIFY(db.upsertRemoteIssueTask(entry.id, QStringLiteral("OB-1"), QStringLiteral("OB-1 Task"), QStringLiteral("todo"),
+                                         TxtTask::NoPriority, 0, QString(), {}, nullptr, nullptr));
+        const auto resetClaims = [&]() {  // the claim lasts 120 s; tests do not wait for it
+            const QString conn = QStringLiteral("outbox_test_conn");
+            {
+                QSqlDatabase raw = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), conn);
+                raw.setDatabaseName(dbPath);
+                QVERIFY(raw.open());
+                QSqlQuery q(raw);
+                QVERIFY(q.exec(QStringLiteral("UPDATE remote_outbox SET claimed_until = 0")));
+            }
+            QSqlDatabase::removeDatabase(conn);
+        };
+        RemoteIssueItem remoteOpen;
+        remoteOpen.key = QStringLiteral("OB-1");
+        remoteOpen.description = QStringLiteral("OB-1 Task @To_Do");
+        remoteOpen.remoteStatus = QStringLiteral("To Do");
+        remoteOpen.remoteStatusCategory = QStringLiteral("new");
+
+        QStringList sent;
+        IssueTrackerService svc;
+        svc.setOutboxSender([&](const TodoListEntry&, const OutboxEntry& e) { sent << e.kind + QLatin1Char(':') + e.payload; });
+        svc.queueStatusChange(entry, QStringLiteral("OB-1"), true, QStringLiteral("done"));
+        QCOMPARE(sent, QStringList{QStringLiteral("status:done")});
+        QCOMPARE(db.outbox().loadOutbox(entry.id).size(), 1);
+
+        // Another process sees the claimed entry and leaves it alone.
+        QStringList sentByOther;
+        {
+            IssueTrackerService other;
+            other.setOutboxSender([&](const TodoListEntry&, const OutboxEntry& e) { sentByOther << e.kind; });
+            other.flushOutbox(entry);
+        }
+        QCOMPARE(sentByOther, QStringList{});
+
+        // Not confirmed yet: the tracker still says "To Do", but the queued local status is kept.
+        resetClaims();
+        svc.processSyncedItems(entry, {remoteOpen}, QStringLiteral("Jira"), false, false, false);
+        QCOMPARE(db.loadTasks(entry.id, true).size(), 1);
+        QCOMPARE(sent.size(), 2);  // sent again after the successful sync
+
+        emit svc.remoteChangeConfirmed(entry.id, QStringLiteral("OB-1"), QStringLiteral("status"));
+        QVERIFY(db.outbox().loadOutbox(entry.id).isEmpty());
+        svc.processSyncedItems(entry, {remoteOpen}, QStringLiteral("Jira"), false, false, false);
+        QCOMPARE(db.loadTasks(entry.id, false).size(), 1);  // confirmed: the tracker's status counts again
+
+        // Descriptions: only the latest is kept. Comments: all of them.
+        svc.queueDescriptionChange(entry, QStringLiteral("OB-1"), QStringLiteral("first"));
+        svc.queueDescriptionChange(entry, QStringLiteral("OB-1"), QStringLiteral("second"));
+        svc.queueComment(entry, QStringLiteral("OB-1"), QStringLiteral("c1"));
+        svc.queueComment(entry, QStringLiteral("OB-1"), QStringLiteral("c2"));
+        QStringList queued;
+        for (const OutboxEntry& e : db.outbox().loadOutbox(entry.id)) queued << e.kind + QLatin1Char(':') + e.payload;
+        QCOMPARE(queued, (QStringList{QStringLiteral("description:second"), QStringLiteral("comment:c1"), QStringLiteral("comment:c2")}));
+
+        // A restart: a new service sends what is left.
+        resetClaims();
+        QStringList sentAfterRestart;
+        IssueTrackerService restarted;
+        restarted.setOutboxSender([&](const TodoListEntry&, const OutboxEntry& e) { sentAfterRestart << e.payload; });
+        restarted.flushOutbox(entry);
+        QCOMPARE(sentAfterRestart, (QStringList{QStringLiteral("second"), QStringLiteral("c1"), QStringLiteral("c2")}));
+        emit restarted.remoteChangeConfirmed(entry.id, QStringLiteral("OB-1"), QStringLiteral("comment"));
+        QCOMPARE(db.outbox().loadOutbox(entry.id).size(), 2);  // one comment confirmed, the oldest
+
+        // A change the tracker keeps rejecting is dropped after MaxOutboxAttempts.
+        QSignalSpy failed(&restarted, &IssueTrackerService::syncFailed);
+        for (int i = 0; i < IssueTrackerService::MaxOutboxAttempts + 1; ++i) {
+            resetClaims();
+            restarted.flushOutbox(entry);
+        }
+        QVERIFY(db.outbox().loadOutbox(entry.id).isEmpty());
+        QCOMPARE(failed.size(), 2);
+        db.close();
+    }
 
     // Local status "review": the work is done and waits for review or testing. It stays open (To-Do list,
     // not Done), is the default for review/testing tracker statuses, and reopening a task as "review"

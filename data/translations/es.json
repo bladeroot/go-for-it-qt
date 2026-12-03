@@ -656,5 +656,8 @@
   "database error": "error de base de datos",
   "In Review": "En revisión",
   "Set status: [1/t] To-Do  [2/i] In Progress  [3/p] Paused  [4/d] Done  [5/c] Canceled  [6/r] In Review  [Esc] Cancel": "Establecer estado: [1/t] Por hacer  [2/i] En progreso  [3/p] En pausa  [4/d] Hecho  [5/c] Cancelado  [6/r] En revisión  [Esc] Cancelar",
-  "  s                                 Open Status Picker (1:To-Do, 2:In Progress, 3:Paused, 4:Done, 5:Canceled, 6:In Review)": "  s                                 Abrir selector de estado (1:Por hacer, 2:En progreso, 3:En pausa, 4:Hecho, 5:Cancelado, 6:En revisión)"
+  "  s                                 Open Status Picker (1:To-Do, 2:In Progress, 3:Paused, 4:Done, 5:Canceled, 6:In Review)": "  s                                 Abrir selector de estado (1:Por hacer, 2:En progreso, 3:En pausa, 4:Hecho, 5:Cancelado, 6:En revisión)",
+  "Gave up sending the status of %1 to %2 after %3 attempts.": "No se pudo enviar el estado de %1 a %2 tras %3 intentos; el cambio se descartó.",
+  "Gave up sending the description of %1 to %2 after %3 attempts.": "No se pudo enviar la descripción de %1 a %2 tras %3 intentos; el cambio se descartó.",
+  "Gave up sending a comment on %1 to %2 after %3 attempts.": "No se pudo enviar un comentario en %1 a %2 tras %3 intentos; se descartó."
 }

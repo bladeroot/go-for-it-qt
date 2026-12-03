@@ -483,7 +483,7 @@ bool AppController::toggleTaskDoneSource(bool fromDoneList, int sourceRow) {
     if (!remoteKey.isEmpty() && !effectiveListId.isEmpty()) {
         for (const TodoListEntry& listEntry : m_listManager.entries()) {
             if (listEntry.id == effectiveListId && listEntry.provider != QStringLiteral("SQLite") && listEntry.syncStatusToRemote) {
-                m_issueTracker.updateIssueStatusRemote(listEntry, remoteKey, willBeDone, willBeDone ? QStringLiteral("done") : QStringLiteral("todo"));
+                m_issueTracker.queueStatusChange(listEntry, remoteKey, willBeDone, willBeDone ? QStringLiteral("done") : QStringLiteral("todo"));
                 break;
             }
         }
@@ -544,7 +544,7 @@ bool AppController::changeTaskStatusSource(bool fromDoneList, int sourceRow, con
         if (!remoteKey.isEmpty() && !effectiveListId.isEmpty() && wasClosed != willBeClosed) {
             for (const TodoListEntry& listEntry : m_listManager.entries()) {
                 if (listEntry.id == effectiveListId && listEntry.provider != QStringLiteral("SQLite") && listEntry.syncStatusToRemote) {
-                    m_issueTracker.updateIssueStatusRemote(listEntry, remoteKey, willBeClosed, normNewStatus);
+                    m_issueTracker.queueStatusChange(listEntry, remoteKey, willBeClosed, normNewStatus);
                     break;
                 }
             }
@@ -682,7 +682,7 @@ bool AppController::updateTaskDetailsById(qint64 taskId, const QString& details)
                 if (listIdx >= 0 && !task.jiraKey().isEmpty()) {
                     const TodoListEntry listEntry = m_listManager.entry(listIdx);
                     if (listEntry.provider != QStringLiteral("SQLite") && listEntry.provider != QStringLiteral("Todo.txt")) {
-                        m_issueTracker.updateIssueDescription(listEntry, task.jiraKey(), details);
+                        m_issueTracker.queueDescriptionChange(listEntry, task.jiraKey(), details);
                     }
                 }
                 return true;
@@ -715,7 +715,7 @@ bool AppController::addTaskCommentById(qint64 taskId, const QString& commentText
                 if (listIdx >= 0 && !task.jiraKey().isEmpty()) {
                     const TodoListEntry listEntry = m_listManager.entry(listIdx);
                     if (listEntry.provider != QStringLiteral("SQLite") && listEntry.provider != QStringLiteral("Todo.txt")) {
-                        m_issueTracker.postIssueComment(listEntry, task.jiraKey(), commentText);
+                        m_issueTracker.queueComment(listEntry, task.jiraKey(), commentText);
                     }
                 }
                 return true;
@@ -764,7 +764,7 @@ bool AppController::updateTaskDetails(bool fromDoneList, int proxyRow, const QSt
     if (listIdx >= 0 && !task.jiraKey().isEmpty()) {
         const TodoListEntry listEntry = m_listManager.entry(listIdx);
         if (listEntry.provider != QStringLiteral("SQLite") && listEntry.provider != QStringLiteral("Todo.txt")) {
-            m_issueTracker.updateIssueDescription(listEntry, task.jiraKey(), details);
+            m_issueTracker.queueDescriptionChange(listEntry, task.jiraKey(), details);
         }
     }
     return true;
@@ -794,7 +794,7 @@ bool AppController::addTaskComment(bool fromDoneList, int proxyRow, const QStrin
     if (listIdx >= 0 && !task.jiraKey().isEmpty()) {
         const TodoListEntry listEntry = m_listManager.entry(listIdx);
         if (listEntry.provider != QStringLiteral("SQLite") && listEntry.provider != QStringLiteral("Todo.txt")) {
-            m_issueTracker.postIssueComment(listEntry, task.jiraKey(), commentText);
+            m_issueTracker.queueComment(listEntry, task.jiraKey(), commentText);
         }
     }
     return true;
@@ -1119,6 +1119,7 @@ void AppController::onTimerStopped(const QDateTime& startTimeUtc, uint runtimeSe
             && listEntry.autoWorklog) {
             // Pending until the tracker confirms it, so a failed post is sent again after a later sync.
             DatabaseManager::instance().markActivityWorklogPending(logId);
+            DatabaseManager::instance().claimActivityWorklog(logId, 120);  // the other process (GUI/TUI) must not retry it now
             m_retriedWorklogIds.insert(logId);  // in flight now: a sync finishing meanwhile must not post it again
             m_issueTracker.postWorklog(listEntry, activeTaskId, logId, jiraKey, startTimeUtc, runtimeSeconds);
         }
@@ -1138,6 +1139,8 @@ void AppController::retryPendingWorklogs(const QString& listId) {
     for (const ActivityRecord& r : DatabaseManager::instance().loadPendingWorklogs(listId, since)) {
         if (m_retriedWorklogIds.contains(r.id)) continue;
         m_retriedWorklogIds.insert(r.id);
+        // GUI and TUI on one database: only the process that claims the worklog posts it.
+        if (!DatabaseManager::instance().claimActivityWorklog(r.id, 120)) continue;
         m_issueTracker.postWorklog(entry, r.taskId, r.id, r.jiraKey, r.startTimeUtc, r.runtimeSeconds);
     }
 }

@@ -428,13 +428,14 @@ void IssueTrackerService::updateRedmineDescription(const TodoListEntry& listEntr
         {QStringLiteral("issue"), QJsonObject{{QStringLiteral("description"), markdownDetails}}}
     };
     QNetworkReply* reply = m_nam.sendCustomRequest(req, "PUT", QJsonDocument(payload).toJson(QJsonDocument::Compact));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, issueKey]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, issueKey, listId = listEntry.id]() {
         reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
             setStatusMessage(tr("Failed to update description on Redmine (%1): %2").arg(issueKey, reply->errorString()));
             return;
         }
         setStatusMessage(tr("Updated description on Redmine issue %1.").arg(issueKey));
+        emit remoteChangeConfirmed(listId, issueKey, QStringLiteral("description"));
     });
 }
 
@@ -484,13 +485,14 @@ void IssueTrackerService::postRedmineComment(const TodoListEntry& listEntry,
         {QStringLiteral("issue"), QJsonObject{{QStringLiteral("notes"), markdownComment}}}
     };
     QNetworkReply* reply = m_nam.sendCustomRequest(req, "PUT", QJsonDocument(payload).toJson(QJsonDocument::Compact));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, issueKey]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, issueKey, listId = listEntry.id]() {
         reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
             setStatusMessage(tr("Failed to post comment to Redmine (%1): %2").arg(issueKey, reply->errorString()));
             return;
         }
         setStatusMessage(tr("Posted comment to Redmine issue %1.").arg(issueKey));
+        emit remoteChangeConfirmed(listId, issueKey, QStringLiteral("comment"));
     });
 }
 

@@ -885,7 +885,7 @@ private slots:
             // Initially user_version is 0
             QCOMPARE(DatabaseSchema::userVersion(db), 0);
 
-            // createSchema should create all tables and set user_version to CurrentSchemaVersion (5)
+            // createSchema should create all tables and set user_version to CurrentSchemaVersion
             QVERIFY(DatabaseSchema::createSchema(db));
             QCOMPARE(DatabaseSchema::userVersion(db), DatabaseSchema::CurrentSchemaVersion);
 
@@ -3540,6 +3540,8 @@ private slots:
         for (const auto& args : std::as_const(requested)) retried << args.at(1).toString();
         // The session posted a moment ago is still in flight and is not posted twice.
         QCOMPARE(retried, QStringList{QString::number(recent)});
+        // GUI and TUI on one database: the retry claimed it, so the other process cannot post it as well.
+        QVERIFY(!db.claimActivityWorklog(recent, 120));
 
         requested.clear();
         emit ctrl.issueTracker()->listIssuesSynced(savedId, 1);

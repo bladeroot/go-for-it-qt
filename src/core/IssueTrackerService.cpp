@@ -1,5 +1,6 @@
 #include "IssueTrackerService.h"
 #include "CredentialStore.h"
+#include "OutboxRepository.h"
 #include "trackers/TrackerCommon.h"
 #include "trackers/GitHubProvider.h"
 #include "trackers/GitLabProvider.h"
@@ -26,6 +27,92 @@ IssueTrackerService::IssueTrackerService(QObject* parent)
     : QObject(parent)
 {
     initProviders();
+    connect(this, &IssueTrackerService::remoteChangeConfirmed, this, &IssueTrackerService::onRemoteChangeConfirmed);
+}
+
+static QString outboxSlot(const QString& listId, const QString& issueKey, const QString& kind) {
+    return listId + QLatin1Char('|') + issueKey + QLatin1Char('|') + kind;
+}
+
+void IssueTrackerService::queueStatusChange(const TodoListEntry& listEntry, const QString& issueKey, bool done,
+                                            const QString& localStatus) {
+    // Same conditions as the direct update: opt-in per list, never GitHub PRs / GitLab MRs.
+    if (!listEntry.syncStatusToRemote || issueKey.trimmed().isEmpty() || listEntry.apiToken.trimmed().isEmpty()) return;
+    if (issueKey.startsWith(QStringLiteral("PR#")) || issueKey.startsWith(QStringLiteral("MR!"))) return;
+    OutboxEntry e;
+    e.listId = listEntry.id;
+    e.issueKey = issueKey;
+    e.kind = QString::fromLatin1(OutboxRepository::StatusKind);
+    e.payload = localStatus;
+    e.done = done;
+    e.id = DatabaseManager::instance().outbox().addOutboxEntry(e);
+    if (e.id >= 0) sendOutboxEntry(listEntry, e);
+}
+
+void IssueTrackerService::queueDescriptionChange(const TodoListEntry& listEntry, const QString& issueKey,
+                                                 const QString& markdownDetails) {
+    if (issueKey.trimmed().isEmpty() || normalizeBaseUrl(listEntry.jiraUrl).isEmpty()) return;
+    OutboxEntry e;
+    e.listId = listEntry.id;
+    e.issueKey = issueKey;
+    e.kind = QString::fromLatin1(OutboxRepository::DescriptionKind);
+    e.payload = markdownDetails;
+    e.id = DatabaseManager::instance().outbox().addOutboxEntry(e);
+    if (e.id >= 0) sendOutboxEntry(listEntry, e);
+}
+
+void IssueTrackerService::queueComment(const TodoListEntry& listEntry, const QString& issueKey,
+                                       const QString& markdownComment) {
+    if (issueKey.trimmed().isEmpty() || markdownComment.trimmed().isEmpty() || normalizeBaseUrl(listEntry.jiraUrl).isEmpty()) return;
+    OutboxEntry e;
+    e.listId = listEntry.id;
+    e.issueKey = issueKey;
+    e.kind = QString::fromLatin1(OutboxRepository::CommentKind);
+    e.payload = markdownComment;
+    e.id = DatabaseManager::instance().outbox().addOutboxEntry(e);
+    if (e.id >= 0) sendOutboxEntry(listEntry, e);
+}
+
+void IssueTrackerService::flushOutbox(const TodoListEntry& listEntry) {
+    for (const OutboxEntry& e : DatabaseManager::instance().outbox().loadOutbox(listEntry.id)) {
+        sendOutboxEntry(listEntry, e);
+    }
+}
+
+void IssueTrackerService::sendOutboxEntry(const TodoListEntry& listEntry, const OutboxEntry& entry) {
+    auto& outbox = DatabaseManager::instance().outbox();
+    // The claim also keeps a second process (GUI and TUI on one database) from sending it at the same time.
+    const int attempts = outbox.claimOutboxEntry(entry.id, 120);
+    if (attempts < 0) return;
+    if (attempts > MaxOutboxAttempts) {
+        outbox.deleteOutboxEntry(entry.id);
+        const QString msg = (entry.kind == QLatin1String(OutboxRepository::StatusKind)
+                                 ? tr("Gave up sending the status of %1 to %2 after %3 attempts.")
+                                 : entry.kind == QLatin1String(OutboxRepository::DescriptionKind)
+                                       ? tr("Gave up sending the description of %1 to %2 after %3 attempts.")
+                                       : tr("Gave up sending a comment on %1 to %2 after %3 attempts."))
+                                .arg(entry.issueKey, listEntry.provider).arg(MaxOutboxAttempts);
+        setStatusMessage(msg);
+        emit syncFailed(listEntry.id, msg);
+        return;
+    }
+    m_outboxInFlight[outboxSlot(entry.listId, entry.issueKey, entry.kind)].append(entry.id);
+    if (m_outboxSender) {
+        m_outboxSender(listEntry, entry);
+    } else if (entry.kind == QLatin1String(OutboxRepository::StatusKind)) {
+        updateIssueStatusRemote(listEntry, entry.issueKey, entry.done, entry.payload);
+    } else if (entry.kind == QLatin1String(OutboxRepository::DescriptionKind)) {
+        updateIssueDescription(listEntry, entry.issueKey, entry.payload);
+    } else if (entry.kind == QLatin1String(OutboxRepository::CommentKind)) {
+        postIssueComment(listEntry, entry.issueKey, entry.payload);
+    }
+}
+
+void IssueTrackerService::onRemoteChangeConfirmed(const QString& listId, const QString& issueKey, const QString& kind) {
+    auto it = m_outboxInFlight.find(outboxSlot(listId, issueKey, kind));
+    if (it == m_outboxInFlight.end() || it->isEmpty()) return;
+    DatabaseManager::instance().outbox().deleteOutboxEntry(it->takeFirst());
+    if (it->isEmpty()) m_outboxInFlight.erase(it);
 }
 
 void IssueTrackerService::initProviders() {
@@ -258,13 +345,18 @@ void IssueTrackerService::processSyncedItems(const TodoListEntry& entry,
         return;
     }
     bool hasDbError = false;
+    // A status change still waiting in the outbox wins over the tracker's (older) status.
+    QHash<QString, QString> queuedStatus;
+    for (const OutboxEntry& e : db.outbox().loadOutbox(entry.id)) {
+        if (e.kind == QLatin1String(OutboxRepository::StatusKind)) queuedStatus.insert(e.issueKey, e.payload);
+    }
     for (const RemoteIssueItem& item : items) {
         if (!item.key.isEmpty()) {
             remoteKeys.insert(item.key);
         }
-        const QString localStatus = mapRemoteStatusToLocal(
-            item.remoteStatus, item.remoteStatusCategory, entry.statusMapping
-        );
+        const QString localStatus = queuedStatus.contains(item.key)
+            ? queuedStatus.value(item.key)
+            : mapRemoteStatusToLocal(item.remoteStatus, item.remoteStatusCategory, entry.statusMapping);
         quint8 localPriority = item.priority;
         if (!entry.priorityMapping.isEmpty()) {
             const quint8 mapped = mapRemotePriorityToLocal(item.remotePriority, entry.priorityMapping);
@@ -303,7 +395,7 @@ void IssueTrackerService::processSyncedItems(const TodoListEntry& entry,
     if (canReconcile) {
         const auto localOpenTasks = db.loadTasks(entry.id, false);
         for (const TxtTask& t : localOpenTasks) {
-            if (!t.jiraKey().isEmpty() && !remoteKeys.contains(t.jiraKey())) {
+            if (!t.jiraKey().isEmpty() && !remoteKeys.contains(t.jiraKey()) && !queuedStatus.contains(t.jiraKey())) {
                 if (m_activeTaskChecker && m_activeTaskChecker(entry.id, t.jiraKey())) {
                     // Do not close a task that currently has an active running timer!
                     continue;
@@ -360,6 +452,8 @@ void IssueTrackerService::processSyncedItems(const TodoListEntry& entry,
         statusText += tr(" ⚠️ Insecure HTTP!");
     }
     setStatusMessage(statusText);
+    // The tracker is reachable: send what is still waiting for it.
+    flushOutbox(entry);
     emit listIssuesSynced(entry.id, static_cast<int>(items.size()));
     if (!newIssues.isEmpty() || !statusChanges.isEmpty()) {
         emit trackerChangesDetected(entry.name, newIssues, statusChanges);
@@ -442,6 +536,7 @@ void IssueTrackerService::updateIssueStatusRemote(const TodoListEntry& listEntry
             } else {
                 setStatusMessage(done ? tr("Updated %1 on %2: closed").arg(issueKey, listEntry.provider)
                                       : tr("Updated %1 on %2: open").arg(issueKey, listEntry.provider));
+                emit remoteChangeConfirmed(listEntry.id, issueKey, QStringLiteral("status"));
             }
         });
     };

@@ -351,13 +351,14 @@ void IssueTrackerService::updateYouTrackDescription(const TodoListEntry& listEnt
 
     QJsonObject payload{{QStringLiteral("description"), markdownDetails}};
     QNetworkReply* reply = m_nam.post(req, QJsonDocument(payload).toJson(QJsonDocument::Compact));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, issueKey]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, issueKey, listId = listEntry.id]() {
         reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
             setStatusMessage(tr("Failed to update description on YouTrack (%1): %2").arg(issueKey, reply->errorString()));
             return;
         }
         setStatusMessage(tr("Updated description on YouTrack issue %1.").arg(issueKey));
+        emit remoteChangeConfirmed(listId, issueKey, QStringLiteral("description"));
     });
 }
 
@@ -416,13 +417,14 @@ void IssueTrackerService::postYouTrackComment(const TodoListEntry& listEntry,
         {QStringLiteral("usesMarkdown"), true}
     };
     QNetworkReply* reply = m_nam.post(req, QJsonDocument(payload).toJson(QJsonDocument::Compact));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, issueKey]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, issueKey, listId = listEntry.id]() {
         reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
             setStatusMessage(tr("Failed to post comment to YouTrack (%1): %2").arg(issueKey, reply->errorString()));
             return;
         }
         setStatusMessage(tr("Posted comment to YouTrack issue %1.").arg(issueKey));
+        emit remoteChangeConfirmed(listId, issueKey, QStringLiteral("comment"));
     });
 }
 

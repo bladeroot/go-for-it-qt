@@ -76,6 +76,19 @@ public:
                           const QString& markdownComment,
                           bool forceBearerAuth = false,
                           bool useV2Fallback = false);
+    // Changes for the tracker go through the remote_outbox table: written first, sent, and deleted once the
+    // tracker confirms them. Failed or interrupted ones are sent again after the next successful sync of the
+    // list (also after a restart); after MaxOutboxAttempts they are dropped with a status message. While a
+    // status change is queued, syncing keeps the local status instead of the tracker's old one.
+    static constexpr int MaxOutboxAttempts = 5;
+    void queueStatusChange(const TodoListEntry& listEntry, const QString& issueKey, bool done, const QString& localStatus);
+    void queueDescriptionChange(const TodoListEntry& listEntry, const QString& issueKey, const QString& markdownDetails);
+    void queueComment(const TodoListEntry& listEntry, const QString& issueKey, const QString& markdownComment);
+    void flushOutbox(const TodoListEntry& listEntry);
+    // Tests replace the network send; a sender confirms with remoteChangeConfirmed().
+    using OutboxSender = std::function<void(const TodoListEntry&, const OutboxEntry&)>;
+    void setOutboxSender(OutboxSender sender) { m_outboxSender = std::move(sender); }
+
     static QJsonObject markdownToJiraAdf(const QString& markdown);
     static QUrl buildIssueBrowserUrl(const TodoListEntry& listEntry,
                                      const QString& issueKey,
@@ -130,6 +143,8 @@ public:
     static QVariantList parseRedminePrioritiesJson(const QByteArray& jsonBytes, const QVariantMap& existingMapping = {});
 
 signals:
+    // The tracker accepted a change ("status", "description" or "comment") for this issue.
+    void remoteChangeConfirmed(const QString& listId, const QString& issueKey, const QString& kind);
     void syncingChanged();
     void statusMessageChanged();
     void listIssuesSynced(const QString& listId, int count);
@@ -242,6 +257,10 @@ private:
     int m_activeSyncRequests = 0;
     QString m_lastStatusMessage;
     QHash<QString, QString> m_jiraBearerTokens;
+    void sendOutboxEntry(const TodoListEntry& listEntry, const OutboxEntry& entry);
+    void onRemoteChangeConfirmed(const QString& listId, const QString& issueKey, const QString& kind);
+    OutboxSender m_outboxSender;
+    QHash<QString, QList<qint64>> m_outboxInFlight;  // "<list>|<key>|<kind>" -> outbox ids sent by this process
     std::function<bool(const QString& listId, const QString& jiraKey)> m_activeTaskChecker;
     std::unordered_map<QString, std::unique_ptr<IssueTrackerProvider>> m_providers;
 

@@ -42,6 +42,8 @@ public:
     bool markActivityWorklogSynced(qint64 logId);
     // worklog_synced: 0 = not posted, 1 = confirmed, 2 = pending (posted, no confirmation yet).
     bool markActivityWorklogPending(qint64 logId);
+    // Claims a pending worklog for posting for `ttlSeconds`; false if another process holds the claim.
+    bool claimActivityWorklog(qint64 logId, int ttlSeconds);
     [[nodiscard]] QVector<ActivityRecord> loadPendingWorklogs(const QString& listId, const QDateTime& sinceUtc) const;
     [[nodiscard]] QVector<ActivityRecord> loadActivityLogs(const QDateTime& startUtc = {},
                                                            const QDateTime& endUtc = {},

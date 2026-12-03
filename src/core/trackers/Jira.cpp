@@ -823,6 +823,7 @@ void IssueTrackerService::updateJiraDescription(const TodoListEntry& listEntry,
             m_jiraBearerTokens[listEntry.id] = listEntry.apiToken;
         }
         setStatusMessage(tr("Updated description on Jira issue %1.").arg(issueKey));
+        emit remoteChangeConfirmed(listEntry.id, issueKey, QStringLiteral("description"));
     });
 }
 
@@ -890,6 +891,7 @@ void IssueTrackerService::updateJiraStatusRemote(const TodoListEntry& listEntry,
             }
             setStatusMessage(done ? tr("Updated %1 on %2: closed").arg(issueKey, listEntry.provider)
                                   : tr("Updated %1 on %2: open").arg(issueKey, listEntry.provider));
+            emit remoteChangeConfirmed(listEntry.id, issueKey, QStringLiteral("status"));
         });
     });
 }
@@ -939,6 +941,7 @@ void IssueTrackerService::postJiraComment(const TodoListEntry& listEntry,
             m_jiraBearerTokens[listEntry.id] = listEntry.apiToken;
         }
         setStatusMessage(tr("Posted comment to Jira issue %1.").arg(issueKey));
+        emit remoteChangeConfirmed(listEntry.id, issueKey, QStringLiteral("comment"));
     });
 }
 

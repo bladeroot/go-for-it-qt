@@ -112,6 +112,7 @@ bool DatabaseSchema::createSchema(QSqlDatabase database) {
         // Versions 1..5 never had separate steps: the idempotent legacy migration brings any older
         // database (user_version 0..4) to the version-5 schema.
         {5, &DatabaseSchema::migrateLegacyDatabase},
+        {6, &DatabaseSchema::createRemoteOutbox},
     };
     static_assert(steps[std::size(steps) - 1].targetVersion == CurrentSchemaVersion,
                   "the last migration step must reach CurrentSchemaVersion");
@@ -222,6 +223,9 @@ bool DatabaseSchema::initializeFreshDatabase(QSqlDatabase database) {
         return false;
     }
 
+    if (!createRemoteOutbox(database)) {
+        return false;
+    }
     return true;
 }
 
@@ -335,6 +339,38 @@ bool DatabaseSchema::migrateLegacyDatabase(QSqlDatabase database) {
         return false;
     }
     return true;
+}
+
+// Changes waiting to be sent to a tracker (status, description, comment): written before the request,
+// deleted once the tracker confirms it, so a failed request or a closed app does not lose them.
+bool DatabaseSchema::createRemoteOutbox(QSqlDatabase database) {
+    QSqlQuery q(database);
+    return q.exec(QStringLiteral(
+               "CREATE TABLE IF NOT EXISTS remote_outbox ("
+               "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
+               "  list_id TEXT NOT NULL,"
+               "  jira_key TEXT NOT NULL,"
+               "  kind TEXT NOT NULL,"
+               "  payload TEXT NOT NULL DEFAULT '',"
+               "  done INTEGER NOT NULL DEFAULT 0,"
+               "  attempts INTEGER NOT NULL DEFAULT 0,"
+               "  created_utc INTEGER NOT NULL DEFAULT 0,"
+               "  claimed_until INTEGER NOT NULL DEFAULT 0,"
+               "  FOREIGN KEY (list_id) REFERENCES lists(id) ON DELETE CASCADE"
+               ");"))
+        && q.exec(QStringLiteral("CREATE INDEX IF NOT EXISTS idx_remote_outbox_list ON remote_outbox(list_id, id);"))
+        && addWorklogClaimColumn(database);
+}
+
+// GUI and TUI may run at once on the same database: a pending worklog (or outbox entry) is sent only by
+// the process that claimed it, so it is never posted twice.
+bool DatabaseSchema::addWorklogClaimColumn(QSqlDatabase database) {
+    QSqlQuery q(database);
+    if (!q.exec(QStringLiteral("PRAGMA table_info(activity_log);"))) return false;
+    while (q.next()) {
+        if (q.value(1).toString() == QLatin1String("worklog_claimed_until")) return true;
+    }
+    return q.exec(QStringLiteral("ALTER TABLE activity_log ADD COLUMN worklog_claimed_until INTEGER NOT NULL DEFAULT 0;"));
 }
 
 } // namespace gofi

@@ -47,6 +47,8 @@ endif()
 set(GOFI_CORE_SOURCES
     src/core/AppPaths.h
     src/core/AppPaths.cpp
+    src/core/OutboxRepository.h
+    src/core/OutboxRepository.cpp
     src/core/TerminationSignals.h
     src/core/TerminationSignals.cpp
     src/core/CredentialStore.h

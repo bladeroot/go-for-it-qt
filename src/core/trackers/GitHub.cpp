@@ -381,13 +381,14 @@ void IssueTrackerService::updateGitHubDescription(const TodoListEntry& listEntry
 
     QJsonObject payload{{QStringLiteral("body"), markdownDetails}};
     QNetworkReply* reply = m_nam.sendCustomRequest(req, "PATCH", QJsonDocument(payload).toJson(QJsonDocument::Compact));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, issueKey]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, issueKey, listId = listEntry.id]() {
         reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
             setStatusMessage(tr("Failed to update description on GitHub (%1): %2").arg(issueKey, reply->errorString()));
             return;
         }
         setStatusMessage(tr("Updated description on GitHub issue %1.").arg(issueKey));
+        emit remoteChangeConfirmed(listId, issueKey, QStringLiteral("description"));
     });
 }
 
@@ -471,13 +472,14 @@ void IssueTrackerService::postGitHubComment(const TodoListEntry& listEntry, cons
 
     QJsonObject payload{{QStringLiteral("body"), markdownComment}};
     QNetworkReply* reply = m_nam.post(req, QJsonDocument(payload).toJson(QJsonDocument::Compact));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, issueKey]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, issueKey, listId = listEntry.id]() {
         reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
             setStatusMessage(tr("Failed to post comment to GitHub (%1): %2").arg(issueKey, reply->errorString()));
             return;
         }
         setStatusMessage(tr("Posted comment to GitHub issue %1.").arg(issueKey));
+        emit remoteChangeConfirmed(listId, issueKey, QStringLiteral("comment"));
     });
 }
 

@@ -4,6 +4,7 @@
 #include "DatabaseBackup.h"
 #include "DatabaseSchema.h"
 #include "ListRepository.h"
+#include "OutboxRepository.h"
 #include "Schedule.h"
 #include "TaskRepository.h"
 #include "../todotxt/TxtTask.h"
@@ -90,6 +91,9 @@ public:
                                bool replaceDetails = false,
                                bool replaceComments = false);
 
+    // Changes waiting to be sent to a tracker
+    [[nodiscard]] OutboxRepository& outbox() { return m_outboxRepo; }
+
     // Activity Repository
     [[nodiscard]] ActivityRepository& activity() { return m_activityRepo; }
     [[nodiscard]] const ActivityRepository& activity() const { return m_activityRepo; }
@@ -108,6 +112,8 @@ public:
     bool markActivityWorklogSynced(qint64 logId);
     // worklog_synced: 0 = not posted, 1 = confirmed, 2 = pending (posted, no confirmation yet).
     bool markActivityWorklogPending(qint64 logId);
+    // Claims a pending worklog for posting for `ttlSeconds`; false if another process holds the claim.
+    bool claimActivityWorklog(qint64 logId, int ttlSeconds);
     [[nodiscard]] QVector<ActivityRecord> loadPendingWorklogs(const QString& listId, const QDateTime& sinceUtc) const;
     [[nodiscard]] QVector<ActivityRecord> loadActivityLogs(const QDateTime& startUtc = {},
                                                            const QDateTime& endUtc = {},
@@ -117,6 +123,7 @@ public:
     friend class TaskRepository;
     friend class ListRepository;
     friend class ActivityRepository;
+    friend class OutboxRepository;
     friend class DatabaseBackup;
 
 private:
@@ -133,6 +140,7 @@ private:
     ListRepository m_listRepo;
     TaskRepository m_taskRepo;
     ActivityRepository m_activityRepo;
+    OutboxRepository m_outboxRepo;
     DatabaseBackup m_backup;
 };
 

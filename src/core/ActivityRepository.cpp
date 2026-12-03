@@ -70,6 +70,18 @@ bool ActivityRepository::markActivityWorklogPending(qint64 logId) {
     return q.exec() && q.numRowsAffected() > 0;
 }
 
+bool ActivityRepository::claimActivityWorklog(qint64 logId, int ttlSeconds) {
+    if (logId < 0) return false;
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    QSqlQuery q(db());
+    q.prepare(QStringLiteral("UPDATE activity_log SET worklog_claimed_until = :until "
+                             "WHERE id = :id AND worklog_synced = 2 AND worklog_claimed_until <= :now"));
+    q.bindValue(QStringLiteral(":until"), now + ttlSeconds);
+    q.bindValue(QStringLiteral(":now"), now);
+    q.bindValue(QStringLiteral(":id"), logId);
+    return q.exec() && q.numRowsAffected() > 0;
+}
+
 QVector<ActivityRecord> ActivityRepository::loadPendingWorklogs(const QString& listId, const QDateTime& sinceUtc) const {
     QVector<ActivityRecord> pending;
     for (ActivityRecord& r : loadActivityLogs(sinceUtc, {}, listId)) {

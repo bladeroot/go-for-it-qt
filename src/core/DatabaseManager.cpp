@@ -21,6 +21,7 @@ DatabaseManager::DatabaseManager()
     : m_listRepo(this)
     , m_taskRepo(this)
     , m_activityRepo(this)
+    , m_outboxRepo(this)
     , m_backup(this)
 {
 }
@@ -348,6 +349,10 @@ bool DatabaseManager::markActivityWorklogSynced(qint64 logId) {
 
 bool DatabaseManager::markActivityWorklogPending(qint64 logId) {
     return m_activityRepo.markActivityWorklogPending(logId);
+}
+
+bool DatabaseManager::claimActivityWorklog(qint64 logId, int ttlSeconds) {
+    return m_activityRepo.claimActivityWorklog(logId, ttlSeconds);
 }
 
 QVector<ActivityRecord> DatabaseManager::loadPendingWorklogs(const QString& listId, const QDateTime& sinceUtc) const {

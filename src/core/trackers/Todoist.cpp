@@ -351,13 +351,14 @@ void IssueTrackerService::updateTodoistDescription(const TodoListEntry& listEntr
         {QStringLiteral("description"), markdownDetails}
     };
     QNetworkReply* reply = m_nam.post(req, QJsonDocument(payload).toJson(QJsonDocument::Compact));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, issueKey]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, issueKey, listId = listEntry.id]() {
         reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
             setStatusMessage(tr("Failed to update description on Todoist (%1): %2").arg(issueKey, reply->errorString()));
             return;
         }
         setStatusMessage(tr("Updated description on Todoist task %1.").arg(issueKey));
+        emit remoteChangeConfirmed(listId, issueKey, QStringLiteral("description"));
     });
 }
 
@@ -386,13 +387,14 @@ void IssueTrackerService::postTodoistComment(const TodoListEntry& listEntry, con
         {QStringLiteral("content"), markdownComment}
     };
     QNetworkReply* reply = m_nam.post(req, QJsonDocument(payload).toJson(QJsonDocument::Compact));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, issueKey]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, issueKey, listId = listEntry.id]() {
         reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
             setStatusMessage(tr("Failed to post comment to Todoist (%1): %2").arg(issueKey, reply->errorString()));
             return;
         }
         setStatusMessage(tr("Posted comment to Todoist task %1.").arg(issueKey));
+        emit remoteChangeConfirmed(listId, issueKey, QStringLiteral("comment"));
     });
 }
 

@@ -464,7 +464,7 @@ void IssueTrackerService::updateNextcloudDescription(const TodoListEntry& listEn
     applyAuthHeader(req, listEntry);
 
     QNetworkReply* getReply = m_nam.get(req);
-    connect(getReply, &QNetworkReply::finished, this, [this, getReply, req, issueKey, markdownDetails]() {
+    connect(getReply, &QNetworkReply::finished, this, [this, getReply, req, issueKey, markdownDetails, listId = listEntry.id]() {
         getReply->deleteLater();
         if (getReply->error() != QNetworkReply::NoError) return;
         QString ics = QString::fromUtf8(getReply->readAll());
@@ -498,10 +498,11 @@ void IssueTrackerService::updateNextcloudDescription(const TodoListEntry& listEn
         QNetworkRequest putReq = req;
         putReq.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("text/calendar; charset=utf-8"));
         QNetworkReply* putReply = m_nam.put(putReq, ics.toUtf8());
-        connect(putReply, &QNetworkReply::finished, this, [this, putReply, issueKey]() {
+        connect(putReply, &QNetworkReply::finished, this, [this, putReply, issueKey, listId]() {
             putReply->deleteLater();
             if (putReply->error() == QNetworkReply::NoError) {
                 setStatusMessage(tr("Updated description on Nextcloud task %1.").arg(issueKey));
+                emit remoteChangeConfirmed(listId, issueKey, QStringLiteral("description"));
             }
         });
     });
@@ -604,7 +605,7 @@ void IssueTrackerService::postNextcloudComment(const TodoListEntry& listEntry, c
     applyAuthHeader(req, listEntry);
 
     QNetworkReply* getReply = m_nam.get(req);
-    connect(getReply, &QNetworkReply::finished, this, [this, getReply, req, issueKey, markdownComment]() {
+    connect(getReply, &QNetworkReply::finished, this, [this, getReply, req, issueKey, markdownComment, listId = listEntry.id]() {
         getReply->deleteLater();
         if (getReply->error() != QNetworkReply::NoError) return;
         QString ics = QString::fromUtf8(getReply->readAll());
@@ -631,10 +632,11 @@ void IssueTrackerService::postNextcloudComment(const TodoListEntry& listEntry, c
         QNetworkRequest putReq = req;
         putReq.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("text/calendar; charset=utf-8"));
         QNetworkReply* putReply = m_nam.put(putReq, ics.toUtf8());
-        connect(putReply, &QNetworkReply::finished, this, [this, putReply, issueKey]() {
+        connect(putReply, &QNetworkReply::finished, this, [this, putReply, issueKey, listId]() {
             putReply->deleteLater();
             if (putReply->error() == QNetworkReply::NoError) {
                 setStatusMessage(tr("Posted comment to Nextcloud task %1.").arg(issueKey));
+                emit remoteChangeConfirmed(listId, issueKey, QStringLiteral("comment"));
             }
         });
     });
