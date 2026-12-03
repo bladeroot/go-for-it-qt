@@ -659,5 +659,6 @@
   "  s                                 Open Status Picker (1:To-Do, 2:In Progress, 3:Paused, 4:Done, 5:Canceled, 6:In Review)": "  s                                 Status-Auswahl öffnen (1:Offen, 2:In Arbeit, 3:Pausiert, 4:Erledigt, 5:Abgebrochen, 6:Im Review)",
   "Gave up sending the status of %1 to %2 after %3 attempts.": "Status von %1 konnte nach %3 Versuchen nicht an %2 gesendet werden; die Änderung wurde verworfen.",
   "Gave up sending the description of %1 to %2 after %3 attempts.": "Beschreibung von %1 konnte nach %3 Versuchen nicht an %2 gesendet werden; die Änderung wurde verworfen.",
-  "Gave up sending a comment on %1 to %2 after %3 attempts.": "Kommentar zu %1 konnte nach %3 Versuchen nicht an %2 gesendet werden; er wurde verworfen."
+  "Gave up sending a comment on %1 to %2 after %3 attempts.": "Kommentar zu %1 konnte nach %3 Versuchen nicht an %2 gesendet werden; er wurde verworfen.",
+  "Backup imported. API tokens will be loaded once the keyring is unlocked.": "Sicherung importiert. Die API-Tokens werden geladen, sobald der Schlüsselbund entsperrt ist."
 }

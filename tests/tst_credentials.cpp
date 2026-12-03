@@ -1176,6 +1176,49 @@ private slots:
         db.close();
     }
 
+    // Importing a backup reloads the lists while the wallet may still be closed: the password prompt is open
+    // and no token is loaded yet, so the status line named every tracker list as "enter the token again",
+    // although the tokens were in the wallet and arrived a moment later.
+    void testBackupImportMessageWaitsForWalletPassword() {
+        PrivateDBus bus;
+        if (bus.address.isEmpty()) {
+            QSKIP("dbus-daemon is not available");
+        }
+        QTemporaryDir dir(m_testSandbox.filePath(QStringLiteral("cs_import_XXXXXX")));
+        QVERIFY(dir.isValid());
+        FakeKeyring keyring(bus, QStringLiteral("cs_import"), dir.filePath(QStringLiteral("credentials.json")));
+        QVERIFY(keyring.ok);
+        const QString dbPath = dir.filePath(QStringLiteral("live.db"));
+        const QString backupPath = dir.filePath(QStringLiteral("backup.db"));
+        const QString listId = QStringLiteral("cs_import_list");
+        gofi::TodoListEntry entry = trackerEntry(listId, QStringLiteral("pat_import_secret"));
+        entry.name = QStringLiteral("Import tracker");
+
+        auto& store = gofi::CredentialStore::instance();
+        store.resetPromptState();
+        gofi::AppController controller(dir.filePath(QStringLiteral("activity.log")), dbPath);
+        QVERIFY(DatabaseManager::instance().saveList(entry, 0));
+        controller.listManager()->reloadFromDatabase();
+        QVERIFY(controller.exportBackup(backupPath));
+
+        // The wallet gets closed; the user types the password a moment after the import.
+        keyring.fake.lockedPaths.insert(keyring.fake.items.firstKey());
+        keyring.fake.unlockNeedsPrompt = true;
+        keyring.fake.promptDelayMs = 1500;
+        store.resetPromptState();
+        QSignalSpy reloaded(controller.listManager(), &gofi::ListManagerModel::credentialsReloaded);
+        QVERIFY(controller.importBackup(backupPath));
+        QVERIFY(store.isUnlockInProgress());
+        const QString duringPrompt = controller.backupImportedMessage();
+        QVERIFY2(!duringPrompt.contains(entry.name), qPrintable(duringPrompt));
+        QCOMPARE(duringPrompt, QCoreApplication::translate("gofi::AppController",
+                                                           "Backup imported. API tokens will be loaded once the keyring is unlocked."));
+
+        QVERIFY(reloaded.wait(5000));
+        QCOMPARE(controller.backupImportedMessage(),
+                 QCoreApplication::translate("gofi::AppController", "Backup imported successfully."));
+    }
+
     void testKeyringTokenFollowsDatabaseMovedOutsideApp() {
         // Tokens are scoped to the database path. A database renamed or moved outside the app (or a changed
         // home path) must keep its keyring tokens, and items written without a db_path by unreleased builds

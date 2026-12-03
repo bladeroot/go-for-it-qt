@@ -455,6 +455,7 @@ Dialog {
                             text: qsTr("Move / Apply")
                             onClicked: {
                                 const ok = app.changeDatabasePath(dbPathField.text, true)
+                                storageStatusLabel.awaitingTokens = false
                                 storageStatusLabel.text = ok
                                     ? qsTr("Database location updated successfully.")
                                     : qsTr("Failed to update database location.")
@@ -486,6 +487,7 @@ Dialog {
                             enabled: backupPathField.text.trim() !== ""
                             onClicked: {
                                 const ok = app.exportBackup(backupPathField.text)
+                                storageStatusLabel.awaitingTokens = false
                                 storageStatusLabel.text = ok
                                     ? qsTr("Backup exported to: ") + backupPathField.text
                                     : qsTr("Failed to export backup.")
@@ -496,19 +498,25 @@ Dialog {
                             enabled: backupPathField.text.trim() !== ""
                             onClicked: {
                                 const ok = app.importBackup(backupPathField.text)
-                                // Backups never contain API tokens: say which tracker lists need them again.
-                                const missing = ok ? app.remoteListsWithoutToken() : []
-                                storageStatusLabel.text = !ok
-                                    ? qsTr("Failed to import backup.")
-                                    : (missing.length > 0
-                                        ? qsTr("Backup imported. Backups do not include API tokens; enter them again for: %1").arg(missing.join(", "))
-                                        : qsTr("Backup imported successfully."))
+                                // Backups never contain API tokens: say which tracker lists need them again
+                                // (refreshed below once a keyring prompt is answered).
+                                storageStatusLabel.awaitingTokens = ok
+                                storageStatusLabel.text = ok ? app.backupImportedMessage() : qsTr("Failed to import backup.")
                             }
                         }
                     }
 
                     Label {
                         id: storageStatusLabel
+                        property bool awaitingTokens: false
+                        Connections {
+                            target: app.listManager
+                            function onCredentialsReloaded() {
+                                if (storageStatusLabel.awaitingTokens) {
+                                    storageStatusLabel.text = app.backupImportedMessage()
+                                }
+                            }
+                        }
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
                         font.pixelSize: 12

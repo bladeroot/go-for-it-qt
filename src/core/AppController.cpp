@@ -1,4 +1,5 @@
 #include "AppController.h"
+#include "CredentialStore.h"
 #include "DatabaseManager.h"
 #include <QCoreApplication>
 #include <QDesktopServices>
@@ -1047,6 +1048,17 @@ QStringList AppController::remoteListsWithoutToken() const {
         }
     }
     return names;
+}
+
+QString AppController::backupImportedMessage() const {
+    if (CredentialStore::instance().isUnlockInProgress()) {
+        return tr("Backup imported. API tokens will be loaded once the keyring is unlocked.");
+    }
+    const QStringList missing = remoteListsWithoutToken();
+    if (!missing.isEmpty()) {
+        return tr("Backup imported. Backups do not include API tokens; enter them again for: %1").arg(missing.join(QStringLiteral(", ")));
+    }
+    return tr("Backup imported successfully.");
 }
 
 void AppController::onTimerStopped(const QDateTime& startTimeUtc, uint runtimeSeconds) {

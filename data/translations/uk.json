@@ -659,5 +659,6 @@
   "  s                                 Open Status Picker (1:To-Do, 2:In Progress, 3:Paused, 4:Done, 5:Canceled, 6:In Review)": "  s                                 Вибір статусу (1:До виконання, 2:У роботі, 3:На паузі, 4:Виконано, 5:Скасовано, 6:На рев'ю)",
   "Gave up sending the status of %1 to %2 after %3 attempts.": "Не вдалося надіслати статус %1 у %2 після %3 спроб, зміну відкинуто.",
   "Gave up sending the description of %1 to %2 after %3 attempts.": "Не вдалося надіслати опис %1 у %2 після %3 спроб, зміну відкинуто.",
-  "Gave up sending a comment on %1 to %2 after %3 attempts.": "Не вдалося надіслати коментар до %1 у %2 після %3 спроб, його відкинуто."
+  "Gave up sending a comment on %1 to %2 after %3 attempts.": "Не вдалося надіслати коментар до %1 у %2 після %3 спроб, його відкинуто.",
+  "Backup imported. API tokens will be loaded once the keyring is unlocked.": "Резервну копію імпортовано. API-токени буде завантажено, щойно сховище паролів буде розблоковано."
 }

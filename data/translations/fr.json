@@ -659,5 +659,6 @@
   "  s                                 Open Status Picker (1:To-Do, 2:In Progress, 3:Paused, 4:Done, 5:Canceled, 6:In Review)": "  s                                 Ouvrir sélecteur statut (1:À faire, 2:En cours, 3:En pause, 4:Terminé, 5:Annulé, 6:En revue)",
   "Gave up sending the status of %1 to %2 after %3 attempts.": "Impossible d'envoyer le statut de %1 à %2 après %3 tentatives ; la modification est abandonnée.",
   "Gave up sending the description of %1 to %2 after %3 attempts.": "Impossible d'envoyer la description de %1 à %2 après %3 tentatives ; la modification est abandonnée.",
-  "Gave up sending a comment on %1 to %2 after %3 attempts.": "Impossible d'envoyer un commentaire sur %1 à %2 après %3 tentatives ; il est abandonné."
+  "Gave up sending a comment on %1 to %2 after %3 attempts.": "Impossible d'envoyer un commentaire sur %1 à %2 après %3 tentatives ; il est abandonné.",
+  "Backup imported. API tokens will be loaded once the keyring is unlocked.": "Sauvegarde importée. Les jetons d'API seront chargés dès que le trousseau sera déverrouillé."
 }
