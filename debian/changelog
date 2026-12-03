@@ -1,3 +1,19 @@
+go-for-it-qt (2.0.9-1) unstable; urgency=medium
+
+  * Release 2.0.9.
+  * New task status "In Review" that keeps tasks waiting for review or
+    testing in the To-Do list.
+  * Status, description and comment changes and worklogs for a tracker are
+    kept until the tracker accepts them and sent again after the next sync,
+    also after a restart (database schema version 6).
+  * The GUI and the TUI can run on one database at the same time without
+    undoing each other's changes.
+  * A running timer is logged when the app gets SIGTERM or SIGHUP.
+  * Nextcloud tasks are read from the decoded CalDAV data.
+  * Due filters move on at midnight; smaller keyring and Todoist fixes.
+
+ -- Yurii Myronchuk <bladeroot@gmail.com>  Thu, 03 Dec 2026 17:09:40 +0100
+
 go-for-it-qt (2.0.8-1) unstable; urgency=medium
 
   * Release 2.0.8.

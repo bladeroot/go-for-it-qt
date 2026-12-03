@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [2.0.9] - 2026-12-03
+
 ### Added
 - Task status "In Review" for work waiting for review or testing: such tasks stay in the To-Do list with their own badge and filter tab instead of going to Done. Tracker statuses with "review", "testing" or "QA" in the name map to it by default; lists with an explicit mapping (e.g. "Under review" → Done) keep it until changed in the list settings. In the TUI the status picker sets it with 6 or r.
 
@@ -25,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nextcloud: task titles no longer show `&amp;` or `&#13;`, and closing, describing or commenting a task reaches the server again; existing tasks keep their timers (KB-161).
 
 ### Changed
+- The database is upgraded to schema version 6 on the first start (a new table for tracker changes waiting to be sent).
 - Tracker tokens are read from the keyring in one request at start instead of several requests per tracker list (KB-159).
 
 ---
