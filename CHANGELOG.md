@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Status changes, descriptions and comments for a tracker are kept until the tracker accepts them and sent again after the next successful sync, also after a restart; a status change waiting to be sent is no longer undone by syncing (KB-164).
 - Worklogs that could not be posted (offline, server error) are posted again after the next successful sync of their list, also after a restart; with the GUI and the TUI open at once they are posted only once (KB-163).
 - Two Todoist sync error messages are translated (KB-160).
+- After importing a backup while the wallet password prompt is open, the status no longer asks to enter the tokens again for every tracker list; it waits until the wallet is unlocked (KB-166).
+- The "Today", "Overdue" and "This Week" filters move on at midnight (KB-167).
+- Todoist no longer asks about the old ids of deleted tasks on every sync (KB-168).
+- The token of a list removed while the wallet was locked is deleted from the wallet even if the database was moved since (KB-169).
 - Closing the terminal running the TUI, logging out or `kill` no longer loses a running timer session: it is logged (and its worklog posted) like on a normal quit, and the terminal is restored (KB-162).
 - Nextcloud: task titles no longer show `&amp;` or `&#13;`, and closing, describing or commenting a task reaches the server again; existing tasks keep their timers (KB-161).
 
