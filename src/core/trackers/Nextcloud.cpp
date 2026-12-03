@@ -82,6 +82,39 @@ CalDavMultistatusInfo inspectCalDavMultistatus(int statusCode, const QByteArray&
     return info;
 }
 
+// The iCalendar text of a CalDAV multistatus: every <calendar-data> element, XML-decoded. Servers
+// escape it as XML text (Nextcloud/Sabre write each CR as "&#13;", "&" as "&amp;"), so the raw body
+// must not be parsed as iCalendar (KB-161). A body without calendar-data elements is returned as is.
+QByteArray calendarDataFromMultistatus(const QByteArray& body) {
+    if (!body.contains("calendar-data")) {
+        return body;
+    }
+    QXmlStreamReader xml(body);
+    QByteArray calendars;
+    while (!xml.atEnd()) {
+        if (xml.readNext() == QXmlStreamReader::StartElement
+            && xml.name().compare(QLatin1String("calendar-data"), Qt::CaseInsensitive) == 0) {
+            calendars += xml.readElementText().toUtf8();
+            calendars += '\n';
+        }
+    }
+    return (xml.hasError() && calendars.isEmpty()) ? body : calendars;
+}
+
+// Builds before KB-161 stored keys with the XML-escaped CR ("NC#<uid>&#13;"). Rename them so the
+// tasks keep their timer, comments and details instead of being closed and created again.
+void renameXmlEscapedNextcloudKeys(const QString& listId) {
+    static const QString escapedCr = QStringLiteral("&#13;");
+    DatabaseManager& db = DatabaseManager::instance();
+    for (const bool done : {false, true}) {
+        for (const TxtTask& t : db.loadTasks(listId, done)) {
+            const QString key = t.jiraKey();
+            if (!key.startsWith(QStringLiteral("NC#")) || !key.contains(escapedCr)) continue;
+            db.renameRemoteIssueKey(listId, key, QString(key).remove(escapedCr).trimmed());
+        }
+    }
+}
+
 } // namespace
 
 QVector<RemoteIssueItem> IssueTrackerService::parseNextcloudTasksIcs(const QByteArray& rawBytes) {
@@ -322,7 +355,8 @@ void IssueTrackerService::fetchNextcloudTasks(const TodoListEntry& entry) {
                         emit syncFailed(entry.id, errMsg);
                         return;
                     }
-                    const QVector<RemoteIssueItem> items = parseNextcloudTasksIcs(bodyBytes);
+                    renameXmlEscapedNextcloudKeys(entry.id);
+                    const QVector<RemoteIssueItem> items = parseNextcloudTasksIcs(calendarDataFromMultistatus(bodyBytes));
                     const bool hasError = (info.successfulCalendarDataCount < info.objectResponseCount) ||
                                           (info.objectResponseCount > 0 && items.isEmpty());
                     const bool explicitZero = (info.objectResponseCount == 0 && items.isEmpty());
@@ -347,7 +381,8 @@ void IssueTrackerService::fetchNextcloudTasks(const TodoListEntry& entry) {
             emit syncFailed(entry.id, errMsg);
             return;
         }
-        const QVector<RemoteIssueItem> items = parseNextcloudTasksIcs(bodyBytes);
+        renameXmlEscapedNextcloudKeys(entry.id);
+        const QVector<RemoteIssueItem> items = parseNextcloudTasksIcs(calendarDataFromMultistatus(bodyBytes));
         const bool hasError = (info.successfulCalendarDataCount < info.objectResponseCount) ||
                               (info.objectResponseCount > 0 && items.isEmpty());
         const bool explicitZero = (info.objectResponseCount == 0 && items.isEmpty());

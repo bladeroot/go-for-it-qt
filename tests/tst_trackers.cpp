@@ -2097,6 +2097,76 @@ private slots:
     }
 
 
+    // KB-161: a CalDAV REPORT answer is XML, and the iCalendar text inside <calendar-data> is XML-escaped.
+    // Nextcloud (Sabre/DAV) writes every CR as "&#13;" and "&", "<", ">" as entities. Parsing the raw
+    // bytes put "&#13;" into every UID (so each sync closed the stored task and created a new one) and
+    // showed "&amp;" in summaries.
+    void testNextcloudReportCalendarDataIsXmlDecoded() {
+        QTcpServer server;
+        if (!server.listen(QHostAddress::LocalHost, 0)) {
+            QSKIP("Cannot bind to loopback port in restricted sandbox");
+        }
+        serveHttp(server, [](const QByteArray& method, const QByteArray&, const QByteArray&) {
+            if (method != "REPORT") {
+                return httpResponse("405 Method Not Allowed", "text/plain", "only REPORT");
+            }
+            const QByteArray xml =
+                "<?xml version=\"1.0\"?>\n"
+                "<d:multistatus xmlns:d=\"DAV:\" xmlns:cal=\"urn:ietf:params:xml:ns:caldav\">"
+                "<d:response><d:href>/remote.php/dav/calendars/user/tasks/uid-1.ics</d:href>"
+                "<d:propstat><d:prop><d:getetag>&quot;e1&quot;</d:getetag><cal:calendar-data>BEGIN:VCALENDAR&#13;\n"
+                "VERSION:2.0&#13;\nBEGIN:VTODO&#13;\nUID:uid-1&#13;\nSUMMARY:R&amp;D &lt;review&gt;&#13;\n"
+                "STATUS:NEEDS-ACTION&#13;\nEND:VTODO&#13;\nEND:VCALENDAR&#13;\n</cal:calendar-data></d:prop>"
+                "<d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+                "</d:multistatus>";
+            return httpResponse("207 Multi-Status", "application/xml; charset=utf-8", xml);
+        });
+
+        DatabaseManager& db = DatabaseManager::instance();
+        QVERIFY(db.initialize(m_testSandbox.filePath(QStringLiteral("kb161_nextcloud.db"))));
+        TodoListEntry entry;
+        entry.id = QStringLiteral("kb161_nc");
+        entry.name = QStringLiteral("KB161 Nextcloud");
+        entry.provider = QStringLiteral("Nextcloud");
+        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1/remote.php/dav/calendars/user/tasks/").arg(server.serverPort());
+        entry.jiraUser = QStringLiteral("user");
+        entry.apiToken = QStringLiteral("app-password");
+        QVERIFY(db.saveList(entry, 0));
+        TxtTask stored = TxtTask::fromSimpleTxt(QStringLiteral("NC#uid-1 old title"), false, false);
+        stored.setJiraKey(QStringLiteral("NC#uid-1"));
+        QVERIFY(db.insertTask(entry.id, stored, 0) >= 0);
+
+        IssueTrackerService svc;
+        svc.syncListIssues(entry);
+        QTRY_VERIFY_WITH_TIMEOUT(!svc.isSyncing(), 5000);
+
+        const auto open = db.loadTasks(entry.id, false);
+        QStringList openKeys;
+        for (const TxtTask& t : open) openKeys << t.jiraKey();
+        QCOMPARE(openKeys, QStringList{QStringLiteral("NC#uid-1")});
+        QVERIFY2(open.first().description().contains(QStringLiteral("R&D <review>")), qPrintable(open.first().description()));
+        QVERIFY(db.loadTasks(entry.id, true).isEmpty());
+
+        // A task stored by an older build under the escaped key keeps its row (timer, comments).
+        TodoListEntry older = entry;
+        older.id = QStringLiteral("kb161_nc_older");
+        QVERIFY(db.saveList(older, 1));
+        TxtTask escaped = TxtTask::fromSimpleTxt(QStringLiteral("NC#uid-1 R&amp;D"), false, false);
+        escaped.setJiraKey(QStringLiteral("NC#uid-1&#13;"));
+        const qint64 escapedId = db.insertTask(older.id, escaped, 0);
+        QVERIFY(escapedId >= 0);
+        QVERIFY(db.updateTaskTimer(escapedId, 1234));
+        svc.syncListIssues(older);
+        QTRY_VERIFY_WITH_TIMEOUT(!svc.isSyncing(), 5000);
+        const auto migrated = db.loadTasks(older.id, false);
+        QCOMPARE(migrated.size(), 1);
+        QCOMPARE(migrated.first().jiraKey(), QStringLiteral("NC#uid-1"));
+        QCOMPARE(migrated.first().id(), escapedId);
+        QCOMPARE(migrated.first().timerValue(), 1234u);
+        QVERIFY(db.loadTasks(older.id, true).isEmpty());
+        server.close();
+    }
+
     // KB-18: the KB-15 fix sets limitReached whenever YouTrack needed more than one page,
     // so lists with >= 100 open issues (exactly 100 included: the empty second page counts)
     // never reconcile, and remotely closed issues stay open locally forever.
