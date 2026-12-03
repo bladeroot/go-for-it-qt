@@ -1,5 +1,6 @@
 #include "core/AppController.h"
 #include "core/AppPaths.h"
+#include "core/TerminationSignals.h"
 #include "tui/TuiApp.h"
 #include <QApplication>
 #include <QCommandLineOption>
@@ -33,6 +34,8 @@ int main(int argc, char* argv[]) {
     QApplication::setOrganizationName(QStringLiteral("go-for-it-qt"));
     // Before anything reads the data directory (translations, database).
     gofi::AppPaths::migrateLegacyDataDir();
+    // Quit normally on SIGTERM/SIGHUP/SIGINT so a running timer is logged (KB-162).
+    gofi::installQuitOnTerminationSignals(&app);
     if (!QStandardPaths::locate(QStandardPaths::ApplicationsLocation, QStringLiteral("go-for-it-qt.desktop")).isEmpty()) {
         QApplication::setDesktopFileName(QStringLiteral("go-for-it-qt"));
     }

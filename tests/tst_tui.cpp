@@ -1,4 +1,5 @@
 #include "TestSupport.h"
+#include <csignal>
 #include "tui/TuiListManagerView.h"
 
 #include "core/ActivityLog.h"
@@ -1167,6 +1168,102 @@ private slots:
     // QGuiApplication: the process aborted (SIGABRT) and left the terminal in raw/alternate-screen
     // mode. The real binary is started in its own PTY. It does not run in test mode, so it gets an
     // unreachable session bus address and never touches the real desktop session or keyring.
+    // KB-162: closing the terminal (SIGHUP) or stopping the session (SIGTERM) killed go-for-it-tui without
+    // aboutToQuit: a running timer was never stopped, so the session got no activity_log record (nor worklog),
+    // and the terminal stayed in raw mode on the alternate screen.
+    void testTuiBinaryLogsRunningTimerOnSigtermAndSighup() {
+        for (const int sig : {SIGTERM, SIGHUP}) {
+            const QString tag = sig == SIGTERM ? QStringLiteral("term") : QStringLiteral("hup");
+            const QString dbPath = m_testSandbox.filePath(QStringLiteral("kb162_%1.db").arg(tag));
+            QFile::remove(dbPath);
+            const QString listId = QStringLiteral("kb162_") + tag;
+            {
+                auto& db = DatabaseManager::instance();
+                QVERIFY(db.initialize(dbPath));
+                TodoListEntry entry;
+                entry.id = listId;
+                entry.name = QStringLiteral("KB162");
+                entry.provider = QStringLiteral("SQLite");
+                QVERIFY(db.saveList(entry, 0));
+                QVERIFY(db.insertTask(listId, TxtTask::fromSimpleTxt(QStringLiteral("timed task"), false, false), 0) >= 0);
+                QVERIFY(db.setOnboardingCompleted(listId));
+                db.close();
+            }
+
+            const int master = ::posix_openpt(O_RDWR | O_NOCTTY);
+            QVERIFY(master >= 0);
+            QVERIFY(::grantpt(master) == 0 && ::unlockpt(master) == 0);
+            const QByteArray slaveName = ::ptsname(master);
+            {
+                const int slave = ::open(slaveName.constData(), O_RDWR | O_NOCTTY);
+                QVERIFY(slave >= 0);
+                struct winsize ws {};
+                ws.ws_row = 30;
+                ws.ws_col = 100;
+                ::ioctl(slave, TIOCSWINSZ, &ws);
+                ::close(slave);
+            }
+            ::fcntl(master, F_SETFL, ::fcntl(master, F_GETFL) | O_NONBLOCK);
+            QByteArray screen;
+            auto pump = [&](int ms) {
+                QElapsedTimer t;
+                t.start();
+                char buf[65536];
+                while (t.elapsed() < ms) {
+                    const ssize_t n = ::read(master, buf, sizeof buf);
+                    if (n > 0) screen.append(buf, n);
+                    else QTest::qWait(20);
+                }
+            };
+
+            QProcess proc;
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+            env.insert(QStringLiteral("DBUS_SESSION_BUS_ADDRESS"),
+                       QStringLiteral("unix:path=") + m_testSandbox.filePath(QStringLiteral("kb162-no-bus")));
+            env.insert(QStringLiteral("GOFI_NO_SOUND"), QStringLiteral("1"));
+            env.insert(QStringLiteral("TERM"), QStringLiteral("xterm-256color"));
+            proc.setProcessEnvironment(env);
+            proc.setChildProcessModifier([slaveName]() {
+                ::setsid();
+                const int s = ::open(slaveName.constData(), O_RDWR);
+                ::ioctl(s, TIOCSCTTY, 0);
+                ::dup2(s, STDIN_FILENO);
+                ::dup2(s, STDOUT_FILENO);
+                ::dup2(s, STDERR_FILENO);
+                if (s > STDERR_FILENO) ::close(s);
+            });
+            proc.start(QStringLiteral(GOFI_TUI_BINARY), {QStringLiteral("--db"), dbPath, QStringLiteral("--load"), listId});
+            QVERIFY2(proc.waitForStarted(5000), qPrintable(proc.errorString()));
+            pump(1500);
+            QCOMPARE(::write(master, "t", 1), static_cast<ssize_t>(1));  // start the timer
+            pump(2500);
+            QVERIFY2(proc.state() == QProcess::Running, "go-for-it-tui exited before the signal");
+            const qsizetype beforeSignal = screen.size();
+            ::kill(static_cast<pid_t>(proc.processId()), sig);
+            const bool finished = proc.waitForFinished(5000);
+            pump(300);
+            if (proc.state() != QProcess::NotRunning) {
+                proc.kill();
+                proc.waitForFinished(2000);
+            }
+            ::close(master);
+            QVERIFY2(finished, qPrintable(tag + QStringLiteral(": go-for-it-tui did not exit")));
+
+            int logged = 0;
+            {
+                auto& db = DatabaseManager::instance();
+                QVERIFY(db.initialize(dbPath));
+                for (const auto& record : db.loadActivityLogs()) {
+                    if (record.runtimeSeconds >= 1) ++logged;
+                }
+                db.close();
+            }
+            QVERIFY2(logged == 1, qPrintable(tag + QStringLiteral(": %1 activity_log records for the running session").arg(logged)));
+            QVERIFY2(screen.mid(beforeSignal).contains("\x1b[?1049l"),
+                     qPrintable(tag + QStringLiteral(": the terminal was not restored (alternate screen left on)")));
+        }
+    }
+
     void testTuiBinarySurvivesPdfExport() {
 
         const int master = ::posix_openpt(O_RDWR | O_NOCTTY);
