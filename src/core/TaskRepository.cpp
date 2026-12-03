@@ -554,6 +554,29 @@ bool TaskRepository::replaceListTasksOrders(const QString& listId, bool done, co
     return database.commit();
 }
 
+QVector<RemoteTaskRef> TaskRepository::loadRemoteTaskRefs() const {
+    QVector<RemoteTaskRef> result;
+    QSqlQuery q(db());
+    if (!q.exec(QStringLiteral(
+            "SELECT t.id, t.list_id, COALESCE(l.name, ''), t.jira_key, t.done, t.status, t.description, t.details "
+            "FROM tasks t LEFT JOIN lists l ON t.list_id = l.id WHERE t.jira_key != ''"))) {
+        return result;
+    }
+    while (q.next()) {
+        RemoteTaskRef ref;
+        ref.id = q.value(0).toLongLong();
+        ref.listId = q.value(1).toString();
+        ref.listName = q.value(2).toString();
+        ref.jiraKey = q.value(3).toString();
+        ref.done = q.value(4).toInt() != 0;
+        ref.status = q.value(5).toString();
+        ref.description = q.value(6).toString();
+        ref.details = q.value(7).toString();
+        result.append(std::move(ref));
+    }
+    return result;
+}
+
 bool TaskRepository::setRemoteIssueLinks(const QString& listId, const QString& issueKey, const QVariantList& links) {
     QSqlQuery q(db());
     q.prepare(QStringLiteral("UPDATE tasks SET links_json = :links WHERE list_id = :list_id AND jira_key = :jira_key"));

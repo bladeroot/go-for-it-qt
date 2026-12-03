@@ -1,5 +1,8 @@
 #pragma once
 
+#include <QElapsedTimer>
+#include <QVariantList>
+
 #include <QByteArray>
 #include <QString>
 
@@ -60,11 +63,16 @@ public:
     QString renderTabRow(int cols) const;
     QString renderHelp(int bodyRows, int cols) const;
     QString renderTaskList(int bodyRows, int cols);
+    // AppController::getTaskLinksById for the preview, cached for the selected task.
+    QVariantList relatedTasks(qint64 taskId);
 
 private:
     AppController* m_app = nullptr;
     int m_viewTab = 0; // 0:Active, 1:To-Do, 2:In Progress, 3:Waiting, 4:On Hold, 5:Done, 6:Canceled
     int m_selectedRow = 0;
+    qint64 m_relatedTaskId = -1;
+    QVariantList m_related;
+    QElapsedTimer m_relatedAge;
     int m_scrollOffset = 0;
     int m_detailsScroll = 0;
     bool m_showPreview = true;

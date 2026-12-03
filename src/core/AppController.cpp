@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QScreen>
 #include <QSettings>
 #include <QStandardPaths>
@@ -1411,26 +1412,86 @@ QUrl AppController::getTaskBrowserUrl(const QString& listId, const QString& jira
 QVariantList AppController::getTaskLinksById(qint64 taskId) const {
     DatabaseManager& db = DatabaseManager::instance();
     const std::optional<TxtTask> task = db.loadTask(taskId);
-    if (!task || task->links().isEmpty()) return {};
-    // Which related issues are tasks of the same list, and whether they are closed there.
-    QHash<QString, bool> localClosed;
-    for (const bool done : {false, true}) {
-        for (const TxtTask& t : db.loadTasks(task->listId(), done)) {
-            if (!t.jiraKey().isEmpty()) localClosed.insert(t.jiraKey(), done);
+    if (!task) return {};
+
+    // Tracker tasks of every list, by key: a related issue may be a task of another list (a merge request
+    // in a GitLab list referenced from a Jira task, and the other way round).
+    const QVector<RemoteTaskRef> refs = db.tasks().loadRemoteTaskRefs();
+    QHash<QString, const RemoteTaskRef*> byKey;
+    for (const RemoteTaskRef& ref : refs) {
+        if (ref.id != taskId && !byKey.contains(ref.jiraKey)) byKey.insert(ref.jiraKey, &ref);
+    }
+    const auto isMergeRequestKey = [](const QString& key) {
+        return key.startsWith(QLatin1String("MR!")) || key.startsWith(QLatin1String("PR#"));
+    };
+
+    QVariantList result;
+    QSet<QString> seen{task->jiraKey()};
+    const auto add = [&](QVariantMap link, const QString& url) {
+        const QString key = link.value(QStringLiteral("key")).toString();
+        if (key.isEmpty() || seen.contains(key)) return;
+        seen.insert(key);
+        const RemoteTaskRef* ref = byKey.value(key, nullptr);
+        if (ref && link.value(QStringLiteral("summary")).toString().isEmpty()) {
+            link.insert(QStringLiteral("summary"), ref->description);
+        }
+        if (ref && link.value(QStringLiteral("status")).toString().isEmpty()) {
+            link.insert(QStringLiteral("status"), ref->status);
+        }
+        link.insert(QStringLiteral("url"), !url.isEmpty() ? url
+                    : getTaskBrowserUrl(ref ? ref->listId : task->listId(), key, QString()).toString());
+        link.insert(QStringLiteral("inList"), ref != nullptr);
+        link.insert(QStringLiteral("listName"), ref ? ref->listName : QString());
+        link.insert(QStringLiteral("closedInList"), ref && ref->done);
+        const QString kind = link.value(QStringLiteral("kind")).toString();
+        QString label = link.value(QStringLiteral("relation")).toString();
+        if (kind == QLatin1String("parent")) label = tr("Parent");
+        else if (kind == QLatin1String("subtask")) label = tr("Sub-task");
+        else if (kind == QLatin1String("mr")) label = key.startsWith(QLatin1String("PR#")) ? tr("Pull request") : tr("Merge request");
+        else if (kind == QLatin1String("mention")) label = tr("Mentions");
+        link.insert(QStringLiteral("label"), label);
+        result.append(link);
+    };
+
+    // 1. Links reported by the tracker.
+    for (const QVariant& v : task->links()) add(v.toMap(), QString());
+
+    QString text = task->description() + QLatin1Char('\n') + task->details();
+    for (const QVariant& c : task->comments()) text += QLatin1Char('\n') + c.toMap().value(QStringLiteral("body")).toString();
+
+    // 2. Merge / pull request URLs in the description and comments, keyed like the GitLab / GitHub lists do.
+    static const QRegularExpression gitlabMr(QStringLiteral(R"(https?://[^/\s]+/([^\s?#]+?)/-/merge_requests/(\d+))"));
+    for (auto it = gitlabMr.globalMatch(text); it.hasNext();) {
+        const auto m = it.next();
+        add(QVariantMap{{QStringLiteral("kind"), QStringLiteral("mr")},
+                        {QStringLiteral("key"), QStringLiteral("MR!%1!%2").arg(m.captured(1), m.captured(2))}}, m.captured(0));
+    }
+    static const QRegularExpression githubPr(QStringLiteral(R"(https?://[^/\s]+/([^/\s]+)/([^/\s]+)/pull/(\d+))"));
+    for (auto it = githubPr.globalMatch(text); it.hasNext();) {
+        const auto m = it.next();
+        add(QVariantMap{{QStringLiteral("kind"), QStringLiteral("mr")},
+                        {QStringLiteral("key"), QStringLiteral("PR#%1/%2#%3").arg(m.captured(1), m.captured(2), m.captured(3))}}, m.captured(0));
+    }
+
+    // 3. Keys of other tracker tasks mentioned in the text (an MR title "HQD-650 Fix ..." names its issue).
+    static const QRegularExpression issueKey(QStringLiteral(R"((?<![A-Za-z0-9_-])([A-Z][A-Z0-9_]+-\d+)(?![0-9]))"));
+    for (auto it = issueKey.globalMatch(text); it.hasNext();) {
+        const QString key = it.next().captured(1);
+        if (byKey.contains(key)) {
+            add(QVariantMap{{QStringLiteral("kind"), isMergeRequestKey(task->jiraKey()) ? QStringLiteral("link") : QStringLiteral("mention")},
+                            {QStringLiteral("relation"), isMergeRequestKey(task->jiraKey()) ? tr("Task") : QString()},
+                            {QStringLiteral("key"), key}}, QString());
         }
     }
-    QVariantList result;
-    for (const QVariant& v : task->links()) {
-        QVariantMap link = v.toMap();
-        const QString key = link.value(QStringLiteral("key")).toString();
-        link.insert(QStringLiteral("url"), getTaskBrowserUrl(task->listId(), key, QString()).toString());
-        link.insert(QStringLiteral("inList"), localClosed.contains(key));
-        link.insert(QStringLiteral("closedInList"), localClosed.value(key, false));
-        const QString kind = link.value(QStringLiteral("kind")).toString();
-        link.insert(QStringLiteral("label"), kind == QLatin1String("parent") ? tr("Parent")
-                                             : kind == QLatin1String("subtask") ? tr("Sub-task")
-                                             : link.value(QStringLiteral("relation")).toString());
-        result.append(link);
+
+    // 4. Merge / pull requests (tasks of GitLab / GitHub lists) that mention this task's key.
+    if (!task->jiraKey().isEmpty() && !isMergeRequestKey(task->jiraKey())) {
+        const QRegularExpression mention(QStringLiteral(R"((?<![A-Za-z0-9_-])%1(?![0-9]))").arg(QRegularExpression::escape(task->jiraKey())));
+        for (const RemoteTaskRef& ref : refs) {
+            if (isMergeRequestKey(ref.jiraKey) && (mention.match(ref.description).hasMatch() || mention.match(ref.details).hasMatch())) {
+                add(QVariantMap{{QStringLiteral("kind"), QStringLiteral("mr")}, {QStringLiteral("key"), ref.jiraKey}}, QString());
+            }
+        }
     }
     return result;
 }

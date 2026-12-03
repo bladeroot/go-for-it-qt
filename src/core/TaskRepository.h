@@ -13,6 +13,18 @@ namespace gofi {
 
 class DatabaseManager;
 
+// A tracker task of any list, for resolving references between tasks (see AppController::getTaskLinksById).
+struct RemoteTaskRef {
+    qint64 id = -1;
+    QString listId;
+    QString listName;
+    QString jiraKey;
+    bool done = false;
+    QString status;
+    QString description;
+    QString details;
+};
+
 class TaskRepository {
 public:
     explicit TaskRepository(DatabaseManager* db = nullptr);
@@ -33,6 +45,8 @@ public:
     std::optional<QVariantList> appendTaskComment(qint64 taskId, const QVariantMap& comment);
     // Replaces the related issues of a tracker task (see TxtTask::links).
     bool setRemoteIssueLinks(const QString& listId, const QString& issueKey, const QVariantList& links);
+    // Every task with a tracker key, in all lists.
+    [[nodiscard]] QVector<RemoteTaskRef> loadRemoteTaskRefs() const;
     bool markTaskViewed(qint64 taskId, bool viewed = true);
     bool updateTaskDoneAndOrder(const TxtTask& task, int sortOrder);
     bool moveTaskDoneAndReorder(const TxtTask& task, int newOrder, const QMap<QString, QVector<TxtTask>>& remainingPerList, bool remainingDone);

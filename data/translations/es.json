@@ -681,5 +681,8 @@
   "Parent": "Principal",
   "Sub-task": "Subtarea",
   "No related tasks.": "No hay tareas relacionadas.",
-  "in this list": "en esta lista"
+  "Merge request": "Merge request",
+  "Pull request": "Pull request",
+  "Mentions": "Menciona",
+  "Task": "Tarea"
 }

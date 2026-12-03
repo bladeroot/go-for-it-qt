@@ -681,5 +681,8 @@
   "Parent": "Батьківська",
   "Sub-task": "Підзадача",
   "No related tasks.": "Немає пов'язаних задач.",
-  "in this list": "у цьому списку"
+  "Merge request": "Merge request",
+  "Pull request": "Pull request",
+  "Mentions": "Згадує",
+  "Task": "Задача"
 }

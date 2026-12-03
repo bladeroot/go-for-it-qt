@@ -681,5 +681,8 @@
   "Parent": "Principale",
   "Sub-task": "Sotto-attività",
   "No related tasks.": "Nessuna attività collegata.",
-  "in this list": "in questo elenco"
+  "Merge request": "Merge request",
+  "Pull request": "Pull request",
+  "Mentions": "Menziona",
+  "Task": "Attività"
 }

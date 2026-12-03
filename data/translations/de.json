@@ -681,5 +681,8 @@
   "Parent": "Übergeordnet",
   "Sub-task": "Unteraufgabe",
   "No related tasks.": "Keine verknüpften Aufgaben.",
-  "in this list": "in dieser Liste"
+  "Merge request": "Merge-Request",
+  "Pull request": "Pull-Request",
+  "Mentions": "Erwähnt",
+  "Task": "Aufgabe"
 }

@@ -3579,6 +3579,71 @@ private slots:
         QVERIFY(ctrl.getTaskLinksById(-1).isEmpty());
     }
 
+    // Tasks often point to their merge requests, and those merge requests may be tasks of a GitLab / GitHub
+    // list. MR and PR URLs in a task's description and comments, and MR / PR tasks whose title or description
+    // names the task's key, are shown as related, with the state they have in their list; an MR task shows
+    // the tasks it names.
+    void testMergeRequestsAreRelatedAcrossLists() {
+        const QString dbPath = m_testSandbox.filePath(QStringLiteral("mr_links.db"));
+        QFile::remove(dbPath);
+        AppController ctrl(QString(), dbPath);
+        DatabaseManager& db = DatabaseManager::instance();
+        const auto addList = [&](const QString& name, const QString& provider) {
+            QVariantMap cfg = ctrl.listManager()->getListConfig(QString());
+            cfg[QStringLiteral("name")] = name;
+            cfg[QStringLiteral("provider")] = provider;
+            cfg[QStringLiteral("jiraUrl")] = QStringLiteral("https://%1.example.invalid").arg(provider.toLower());
+            const QString id = ctrl.listManager()->saveListConfig(cfg);
+            [&] { QVERIFY(!id.isEmpty()); }();
+            return id;
+        };
+        const QString jiraList = addList(QStringLiteral("Work"), QStringLiteral("Jira"));
+        const QString gitlabList = addList(QStringLiteral("Reviews"), QStringLiteral("GitLab"));
+        const auto addTask = [&](const QString& listId, const QString& key, const QString& text, const QString& details, bool done) {
+            TxtTask t = TxtTask::fromSimpleTxt(text, false, false);
+            t.setJiraKey(key);
+            t.setDetails(details);
+            if (done) t.setStatus(QStringLiteral("done"));
+            const qint64 id = db.insertTask(listId, t, 0);
+            [&] { QVERIFY(id > 0); }();
+            return id;
+        };
+        const qint64 issue = addTask(jiraList, QStringLiteral("HQD-1"), QStringLiteral("HQD-1 Fix billing"),
+            QStringLiteral("See https://gitlab.example.invalid/group/sub/proj/-/merge_requests/12 and "
+                           "https://github.com/acme/tool/pull/7"), false);
+        addTask(jiraList, QStringLiteral("HQD-10"), QStringLiteral("HQD-10 Other"), QString(), false);
+        // !12 is found only through the URL, !13 only because it names HQD-1.
+        addTask(gitlabList, QStringLiteral("MR!group/sub/proj!12"),
+            QStringLiteral("[MR] MR!12 Fix rounding"), QString(), true);
+        const qint64 mr13 = addTask(gitlabList, QStringLiteral("MR!group/sub/proj!13"), QStringLiteral("[MR] MR!13 Follow-up"),
+            QStringLiteral("Part of HQD-1."), false);
+        addTask(gitlabList, QStringLiteral("MR!group/sub/proj!14"), QStringLiteral("[MR] MR!14 HQD-10 only"), QString(), false);
+
+        QMap<QString, QVariantMap> byKey;
+        for (const QVariant& v : ctrl.getTaskLinksById(issue)) byKey.insert(v.toMap().value("key").toString(), v.toMap());
+        QCOMPARE(byKey.keys(), (QStringList{QStringLiteral("MR!group/sub/proj!12"), QStringLiteral("MR!group/sub/proj!13"),
+                                            QStringLiteral("PR#acme/tool#7")}));
+        const QVariantMap viaUrl = byKey.value(QStringLiteral("MR!group/sub/proj!12"));
+        QCOMPARE(viaUrl.value("label").toString(), QCoreApplication::translate("gofi::AppController", "Merge request"));
+        QCOMPARE(viaUrl.value("url").toString(), QStringLiteral("https://gitlab.example.invalid/group/sub/proj/-/merge_requests/12"));
+        QCOMPARE(viaUrl.value("inList").toBool(), true);
+        QCOMPARE(viaUrl.value("listName").toString(), QStringLiteral("Reviews"));
+        QCOMPARE(viaUrl.value("closedInList").toBool(), true);
+        QCOMPARE(viaUrl.value("summary").toString(), QStringLiteral("[MR] MR!12 Fix rounding"));
+        QCOMPARE(byKey.value(QStringLiteral("MR!group/sub/proj!13")).value("inList").toBool(), true);  // names HQD-1
+        const QVariantMap pr = byKey.value(QStringLiteral("PR#acme/tool#7"));
+        QCOMPARE(pr.value("label").toString(), QCoreApplication::translate("gofi::AppController", "Pull request"));
+        QCOMPARE(pr.value("inList").toBool(), false);
+        QCOMPARE(pr.value("url").toString(), QStringLiteral("https://github.com/acme/tool/pull/7"));
+
+        // The merge request shows the task it names, not HQD-10.
+        const QVariantList fromMr = ctrl.getTaskLinksById(mr13);
+        QCOMPARE(fromMr.size(), 1);
+        QCOMPARE(fromMr.first().toMap().value("key").toString(), QStringLiteral("HQD-1"));
+        QCOMPARE(fromMr.first().toMap().value("label").toString(), QCoreApplication::translate("gofi::AppController", "Task"));
+        QCOMPARE(fromMr.first().toMap().value("listName").toString(), QStringLiteral("Work"));
+    }
+
     // Open tasks are split over three views by status: To-Do (todo, in_progress), Waiting (review, waiting)
     // and On Hold (blocked, paused). Tasks are addressed by (view, proxy row), so every action must reach
     // the task shown in that view, and a task changed to a status of another view moves there.

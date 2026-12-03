@@ -439,6 +439,18 @@ TaskListKeyResult TuiTaskListView::handleKey(const QByteArray& seq, QString& sta
     return TaskListKeyResult::Handled;
 }
 
+QVariantList TuiTaskListView::relatedTasks(qint64 taskId) {
+    // Resolving references reads every tracker task, so the result is kept while the same task stays
+    // selected (refreshed every few seconds, e.g. after a sync).
+    if (!m_app || taskId < 0) return {};
+    if (taskId != m_relatedTaskId || !m_relatedAge.isValid() || m_relatedAge.elapsed() > 3000) {
+        m_relatedTaskId = taskId;
+        m_related = m_app->getTaskLinksById(taskId);
+        m_relatedAge.start();
+    }
+    return m_related;
+}
+
 QString TuiTaskListView::renderTabRow(int cols) const {
     using namespace tui;
     auto tr = [](const char* sourceText) {
@@ -745,15 +757,12 @@ QString TuiTaskListView::renderTaskList(int bodyRows, int cols) {
             }
 
             // Related issues first: "is blocked by" is what an On Hold task is waiting for.
-            const QVariantList links = proxy->data(idx, TaskStoreModel::LinksRole).toList();
+            const QVariantList links = relatedTasks(proxy->data(idx, TaskStoreModel::IdRole).toLongLong());
             if (!links.isEmpty()) {
                 previewLines.append(FG_YELLOW + ESC_BOLD + tr("  ── Related (%1) ──").arg(links.size()) + ESC_RESET);
                 for (const QVariant& lv : links) {
                     const QVariantMap link = lv.toMap();
-                    const QString kind = link.value(QStringLiteral("kind")).toString();
-                    const QString label = kind == QLatin1String("parent") ? tr("Parent")
-                        : kind == QLatin1String("subtask") ? tr("Sub-task")
-                        : link.value(QStringLiteral("relation")).toString();
+                    const QString label = link.value(QStringLiteral("label")).toString();
                     const QString linkStatus = link.value(QStringLiteral("status")).toString();
                     previewLines.append(QStringLiteral("  ") + FG_PURPLE + sanitizeTerminalText(label) + ESC_RESET + QStringLiteral(" ")
                         + FG_CYAN + sanitizeTerminalText(link.value(QStringLiteral("key")).toString()) + ESC_RESET + QStringLiteral(" ")

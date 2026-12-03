@@ -350,7 +350,7 @@ Dialog {
                     }
                     Label {
                         visible: modelData.inList === true
-                        text: qsTr("in this list")
+                        text: qsTr("in %1").arg(modelData.listName || "")
                         opacity: 0.7
                         font.pixelSize: 11
                     }
