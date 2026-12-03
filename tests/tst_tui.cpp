@@ -10,6 +10,7 @@
 #include "core/ListManagerModel.h"
 #include "core/SettingsManager.h"
 #include "tui/TuiApp.h"
+#include "tui/TuiTaskListView.h"
 #include "todotxt/TaskFilterProxyModel.h"
 #include "todotxt/TaskStoreModel.h"
 #include "todotxt/TxtTask.h"
@@ -146,10 +147,94 @@ private slots:
         ::close(fds[0]);
         ::close(fds[1]);
 
-        QCOMPARE(ctrl.todoProxyModel()->rowCount(), 1);
-        QCOMPARE(ctrl.todoProxyModel()->data(ctrl.todoProxyModel()->index(0, 0), TaskStoreModel::StatusRole).toString(),
+        // Open, but out of the To-Do tab: it is listed under Waiting.
+        QCOMPARE(ctrl.todoProxyModel()->rowCount(), 0);
+        QCOMPARE(ctrl.waitingProxyModel()->rowCount(), 1);
+        QCOMPARE(ctrl.waitingProxyModel()->data(ctrl.waitingProxyModel()->index(0, 0), TaskStoreModel::StatusRole).toString(),
                  QStringLiteral("review"));
         QCOMPARE(ctrl.doneProxyModel()->rowCount(), 0);
+    }
+
+    // Waiting (review, waiting for a reply) and On Hold (blocked, paused) are tabs 4 and 5. The status picker
+    // sets "waiting" with 7/w and "blocked" with 8/b; actions in those tabs reach the task shown there; the
+    // tab row falls back to short names on an 80-column terminal instead of cutting off the last tabs.
+    void testTuiWaitingAndOnHoldTabs() {
+        AppController ctrl(QString(), m_testSandbox.filePath(QStringLiteral("tui_views.db")));
+        const QString listId = ctrl.listManager()->addList(QStringLiteral("Views"));
+        ctrl.selectListById(listId);
+        while (ctrl.todoProxyModel()->rowCount() > 0) QVERIFY(ctrl.removeTask(AppController::TodoView, 0));
+        ctrl.addNewTask(QStringLiteral("blocked one"));
+        ctrl.addNewTask(QStringLiteral("waiting one"));
+        QCOMPARE(ctrl.todoProxyModel()->rowCount(), 2);
+
+        int fds[2];
+        QCOMPARE(::pipe(fds), 0);
+        const int savedStdin = ::dup(STDIN_FILENO);
+        const int savedStdout = ::dup(STDOUT_FILENO);
+        const int devNull = ::open("/dev/null", O_WRONLY);
+        QVERIFY(savedStdin >= 0 && savedStdout >= 0 && devNull >= 0);
+        ::dup2(fds[0], STDIN_FILENO);
+        ::dup2(devNull, STDOUT_FILENO);
+        QString firstTodo;
+        {
+            TuiApp tui(&ctrl);
+            auto feed = [&](const QByteArray& bytes) {
+                QCOMPARE(::write(fds[1], bytes.constData(), static_cast<size_t>(bytes.size())),
+                         static_cast<ssize_t>(bytes.size()));
+                QMetaObject::invokeMethod(&tui, "onStdinActivated", Qt::DirectConnection);
+            };
+            firstTodo = ctrl.todoProxyModel()->data(ctrl.todoProxyModel()->index(0, 0), TaskStoreModel::DescriptionRole).toString();
+            feed("s");
+            feed(firstTodo == QStringLiteral("waiting one") ? "w" : "b");
+            feed("s");
+            feed(firstTodo == QStringLiteral("waiting one") ? "8" : "7");
+        }
+        std::fflush(stdout);
+        ::dup2(savedStdin, STDIN_FILENO);
+        ::dup2(savedStdout, STDOUT_FILENO);
+        ::close(savedStdin);
+        ::close(savedStdout);
+        ::close(devNull);
+        ::close(fds[0]);
+        ::close(fds[1]);
+
+        QCOMPARE(ctrl.todoProxyModel()->rowCount(), 0);
+        QCOMPARE(ctrl.waitingProxyModel()->rowCount(), 1);
+        QCOMPARE(ctrl.waitingProxyModel()->data(ctrl.waitingProxyModel()->index(0, 0), TaskStoreModel::DescriptionRole).toString(),
+                 QStringLiteral("waiting one"));
+        QCOMPARE(ctrl.waitingProxyModel()->data(ctrl.waitingProxyModel()->index(0, 0), TaskStoreModel::StatusRole).toString(),
+                 QStringLiteral("waiting"));
+        QCOMPARE(ctrl.onHoldProxyModel()->rowCount(), 1);
+        QCOMPARE(ctrl.onHoldProxyModel()->data(ctrl.onHoldProxyModel()->index(0, 0), TaskStoreModel::StatusRole).toString(),
+                 QStringLiteral("blocked"));
+
+        TuiTaskListView view(&ctrl);
+        QString status;
+        QString initial;
+        view.handleKey("5", status, initial);  // On Hold
+        QCOMPARE(view.currentProxy(), ctrl.onHoldProxyModel());
+        view.handleKey("x", status, initial);  // done
+        QCOMPARE(ctrl.onHoldProxyModel()->rowCount(), 0);
+        QCOMPARE(ctrl.doneProxyModel()->rowCount(), 1);
+        QCOMPARE(ctrl.doneProxyModel()->data(ctrl.doneProxyModel()->index(0, 0), TaskStoreModel::DescriptionRole).toString(),
+                 QStringLiteral("blocked one"));
+        view.handleKey("4", status, initial);  // Waiting
+        QCOMPARE(view.currentProxy(), ctrl.waitingProxyModel());
+        QCOMPARE(view.currentProxy()->rowCount(), 1);
+        // Enter makes the selected task of this tab the active (timed) one.
+        ctrl.addNewTask(QStringLiteral("fresh todo"));
+        view.handleKey("\r", status, initial);
+        QCOMPARE(ctrl.timer()->activeTaskDescription(), QStringLiteral("waiting one"));
+
+        static const QRegularExpression ansiRe(QStringLiteral("\x1b\\[[0-9;?]*[ -/]*[@-~]"));
+        const auto tr = [](const char* s) { return QCoreApplication::translate("TuiApp", s); };
+        QString narrow = view.renderTabRow(80);
+        narrow.remove(ansiRe);
+        QVERIFY2(narrow.contains(tr(" 7:Canc ")) && !narrow.contains(QChar(0x2026)), qPrintable(narrow));
+        QString wide = view.renderTabRow(140);
+        wide.remove(ansiRe);
+        QVERIFY2(wide.contains(tr(" 4:Waiting ")) && wide.contains(tr(" 5:On Hold ")) && wide.contains(tr(" 7:Canceled ")),
+                 qPrintable(wide));
     }
 
     // KB-39: TuiApp::onStdinActivated reads stdin in 128-byte chunks and decodes each
@@ -583,8 +668,8 @@ private slots:
         static const QRegularExpression ansiRe(QStringLiteral("\x1b\\[[0-9;?]*[ -/]*[@-~]"));
         QString tabRow = rows.at(2);
         tabRow.remove(ansiRe);
-        QVERIFY2(tabRow.contains(tr(" 1:All Open ")), qPrintable(tabRow));
-        QVERIFY2(tabRow.contains(tr(" 6:Canceled ")) && !tabRow.contains(QChar(0x2026)), qPrintable(tabRow));
+        QVERIFY2(tabRow.contains(tr(" 1:Active ")), qPrintable(tabRow));
+        QVERIFY2(tabRow.contains(tr(" 7:Canceled ")) && !tabRow.contains(QChar(0x2026)), qPrintable(tabRow));
     }
 
     // KB-85: TUI duration input multiplies parsed minutes in int before qBound.

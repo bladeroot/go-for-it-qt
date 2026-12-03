@@ -26,17 +26,25 @@ void TuiTaskListView::setViewTab(int tab) {
 }
 
 bool TuiTaskListView::isClosedTab() const {
-    return m_viewTab >= 4;
+    return m_viewTab >= 5;
+}
+
+// Tabs: 0 All Open, 1 To-Do, 2 In Progress (To-Do view), 3 Waiting, 4 On Hold, 5 Done, 6 Canceled (Done view).
+int TuiTaskListView::currentTaskView() const {
+    if (isClosedTab()) return AppController::DoneView;
+    if (m_viewTab == 3) return AppController::WaitingView;
+    if (m_viewTab == 4) return AppController::OnHoldView;
+    return AppController::TodoView;
 }
 
 TaskFilterProxyModel* TuiTaskListView::currentProxy() const {
     if (!m_app) return nullptr;
-    return isClosedTab() ? m_app->doneProxyModel() : m_app->todoProxyModel();
+    return &m_app->proxyFor(currentTaskView());
 }
 
 void TuiTaskListView::switchViewTab(int tabIndex) {
     if (!m_app) return;
-    m_viewTab = qBound(0, tabIndex, 5);
+    m_viewTab = qBound(0, tabIndex, TabCount - 1);
     if (m_viewTab == 0) {
         m_app->todoProxyModel()->setStatusFilter(QString());
     } else if (m_viewTab == 1) {
@@ -44,10 +52,12 @@ void TuiTaskListView::switchViewTab(int tabIndex) {
     } else if (m_viewTab == 2) {
         m_app->todoProxyModel()->setStatusFilter(QStringLiteral("in_progress"));
     } else if (m_viewTab == 3) {
-        m_app->todoProxyModel()->setStatusFilter(QStringLiteral("paused"));
+        m_app->waitingProxyModel()->setStatusFilter(QString());
     } else if (m_viewTab == 4) {
-        m_app->doneProxyModel()->setStatusFilter(QStringLiteral("done"));
+        m_app->onHoldProxyModel()->setStatusFilter(QString());
     } else if (m_viewTab == 5) {
+        m_app->doneProxyModel()->setStatusFilter(QStringLiteral("done"));
+    } else if (m_viewTab == 6) {
         m_app->doneProxyModel()->setStatusFilter(QStringLiteral("canceled"));
     }
     m_detailsScroll = 0;
@@ -111,16 +121,16 @@ TaskListKeyResult TuiTaskListView::handleKey(const QByteArray& seq, QString& sta
             return TaskListKeyResult::Handled;
         }
         if (prev == 'g' && seq == "t") {
-            switchViewTab((m_viewTab + 1) % 6);
+            switchViewTab((m_viewTab + 1) % TabCount);
             return TaskListKeyResult::Handled;
         }
         if (prev == 'g' && seq == "T") {
-            switchViewTab((m_viewTab + 5) % 6);
+            switchViewTab((m_viewTab + TabCount - 1) % TabCount);
             return TaskListKeyResult::Handled;
         }
         if (prev == 'd' && seq == "d") {
             if (count > 0 && m_app) {
-                m_app->removeTask(isClosedTab(), m_selectedRow);
+                m_app->removeTask(currentTaskView(), m_selectedRow);
                 clampSelection();
                 statusMessage = tr("Task deleted.");
             }
@@ -194,29 +204,29 @@ TaskListKeyResult TuiTaskListView::handleKey(const QByteArray& seq, QString& sta
     // Reorder task down/up: J / K
     if (seq == "J") {
         if (count > 1 && m_selectedRow < count - 1 && m_app) {
-            m_app->moveTaskRow(isClosedTab(), m_selectedRow, m_selectedRow + 1);
+            m_app->moveTaskRow(currentTaskView(), m_selectedRow, m_selectedRow + 1);
             ++m_selectedRow;
         }
         return TaskListKeyResult::Handled;
     }
     if (seq == "K") {
         if (count > 1 && m_selectedRow > 0 && m_app) {
-            m_app->moveTaskRow(isClosedTab(), m_selectedRow, m_selectedRow - 1);
+            m_app->moveTaskRow(currentTaskView(), m_selectedRow, m_selectedRow - 1);
             --m_selectedRow;
         }
         return TaskListKeyResult::Handled;
     }
 
-    // Switch status tabs: h / l / Left / Right / Tab / 0..6
+    // Switch status tabs: h / l / Left / Right / Tab / 0..7
     if (seq == "h" || seq == "\033[D") {
-        switchViewTab((m_viewTab + 5) % 6);
+        switchViewTab((m_viewTab + TabCount - 1) % TabCount);
         return TaskListKeyResult::Handled;
     }
     if (seq == "l" || seq == "\033[C" || seq == "\t") {
-        switchViewTab((m_viewTab + 1) % 6);
+        switchViewTab((m_viewTab + 1) % TabCount);
         return TaskListKeyResult::Handled;
     }
-    if (seq.size() == 1 && seq.at(0) >= '1' && seq.at(0) <= '6') {
+    if (seq.size() == 1 && seq.at(0) >= '1' && seq.at(0) < '1' + TabCount) {
         switchViewTab(seq.at(0) - '1');
         return TaskListKeyResult::Handled;
     }
@@ -228,7 +238,7 @@ TaskListKeyResult TuiTaskListView::handleKey(const QByteArray& seq, QString& sta
     // Toggle task Done: Space or x
     if (seq == " " || seq == "x") {
         if (count > 0 && m_app) {
-            m_app->toggleTaskDone(isClosedTab(), m_selectedRow);
+            m_app->toggleTaskDone(currentTaskView(), m_selectedRow);
             clampSelection();
         }
         return TaskListKeyResult::Handled;
@@ -284,8 +294,8 @@ TaskListKeyResult TuiTaskListView::handleKey(const QByteArray& seq, QString& sta
     // Select task for Pomodoro timer: Enter
     if (seq == "\r" || seq == "\n") {
         if (!isClosedTab() && count > 0 && m_app) {
-            m_app->markTaskViewed(false, m_selectedRow);
-            const int srcRow = m_app->todoProxyModel()->mapToSourceRow(m_selectedRow);
+            m_app->markTaskViewed(currentTaskView(), m_selectedRow);
+            const int srcRow = currentProxy()->mapToSourceRow(m_selectedRow);
             if (srcRow >= 0) {
                 m_app->setActiveTodoRow(srcRow);
                 statusMessage = tr("Selected active Pomodoro task.");
@@ -297,7 +307,7 @@ TaskListKeyResult TuiTaskListView::handleKey(const QByteArray& seq, QString& sta
     // Start / Pause Pomodoro timer: t or S
     if (seq == "t" || seq == "S") {
         if (!isClosedTab() && count > 0 && m_app) {
-            const int srcRow = m_app->todoProxyModel()->mapToSourceRow(m_selectedRow);
+            const int srcRow = currentProxy()->mapToSourceRow(m_selectedRow);
             if (srcRow >= 0 && m_app->activeTodoRow() != srcRow && !m_app->timer()->isRunning()) {
                 m_app->setActiveTodoRow(srcRow);
             }
@@ -347,7 +357,7 @@ TaskListKeyResult TuiTaskListView::handleKey(const QByteArray& seq, QString& sta
             else nextPrio = 0; // A
 
             const QString prioStr = (nextPrio < 26) ? QString(QChar('A' + nextPrio)) : QStringLiteral("none");
-            m_app->changeTaskPriority(isClosedTab(), m_selectedRow, prioStr);
+            m_app->changeTaskPriority(currentTaskView(), m_selectedRow, prioStr);
             statusMessage = tr("Task priority set to: %1").arg(prioStr.toUpper());
         }
         return TaskListKeyResult::Handled;
@@ -404,8 +414,7 @@ TaskListKeyResult TuiTaskListView::handleKey(const QByteArray& seq, QString& sta
     // Clear search: Esc in Normal mode
     if (seq == "\033") {
         if (m_app) {
-            m_app->todoProxyModel()->setFilterQuery(QString());
-            m_app->doneProxyModel()->setFilterQuery(QString());
+            m_app->setFilterQueryForAllViews(QString());
         }
         statusMessage.clear();
         clampSelection();
@@ -448,21 +457,38 @@ QString TuiTaskListView::renderTabRow(int cols) const {
         todoTabLabel = tr(" 2:To-Do ");
     }
 
-    const QStringList tabNames = {
-        tr(" 1:All Open "),
+    const QStringList fullNames = {
+        tr(" 1:Active "),
         todoTabLabel,
         tr(" 3:In Progress "),
-        tr(" 4:Paused "),
-        tr(" 5:Done "),
-        tr(" 6:Canceled ")
+        tr(" 4:Waiting "),
+        tr(" 5:On Hold "),
+        tr(" 6:Done "),
+        tr(" 7:Canceled ")
     };
-    QString tabRow = QStringLiteral(" ");
-    for (int i = 0; i < tabNames.size(); ++i) {
-        if (i == m_viewTab) {
-            tabRow += BG_ACTIVE_TAB + tabNames.at(i) + ESC_RESET + QStringLiteral(" ");
-        } else {
-            tabRow += FG_GRAY + tabNames.at(i) + ESC_RESET + QStringLiteral(" ");
+    // Short names when the full row does not fit (80-column terminals).
+    const QStringList shortNames = {
+        tr(" 1:Active "),
+        total > 0 ? tr(" 2:ToDo (%1) ").arg(total) : tr(" 2:ToDo "),
+        tr(" 3:Doing "),
+        tr(" 4:Wait "),
+        tr(" 5:Hold "),
+        tr(" 6:Done "),
+        tr(" 7:Canc ")
+    };
+    const auto buildRow = [this](const QStringList& names, const QString& separator) {
+        QString row = QStringLiteral(" ");
+        for (int i = 0; i < names.size(); ++i) {
+            row += (i == m_viewTab ? BG_ACTIVE_TAB : FG_GRAY) + names.at(i) + ESC_RESET + separator;
         }
+        return row;
+    };
+    QString tabRow = buildRow(fullNames, QStringLiteral(" "));
+    if (displayWidth(tabRow) > cols) {
+        tabRow = buildRow(fullNames, QString());  // the names carry their own padding
+    }
+    if (displayWidth(tabRow) > cols) {
+        tabRow = buildRow(shortNames, QString());
     }
     TaskFilterProxyModel* proxy = currentProxy();
     const QString filterStr = proxy ? proxy->filterQuery() : QString();
@@ -482,9 +508,9 @@ QString TuiTaskListView::renderHelp(int bodyRows, int cols) const {
         tr("  VIM NAVIGATION & ACTIONS"),
         tr("  j / k / gg / G / Ctrl+d / Ctrl+u  Move cursor down / up / top / bottom / half-page"),
         tr("  J / K (Shift+j / Shift+k)         Move selected task down / up in order"),
-        tr("  h / l or 1..6 or gt / gT          Switch status tab (All Open, To-Do, In Progress, Paused, Done, Canceled)"),
+        tr("  h / l or 1..7 or gt / gT          Switch status tab (Active, To-Do, In Progress, Waiting, On Hold, Done, Canceled)"),
         tr("  Space or x                        Toggle task Done / To-Do"),
-        tr("  s                                 Open Status Picker (1:To-Do, 2:In Progress, 3:Paused, 4:Done, 5:Canceled, 6:In Review)"),
+        tr("  s                                 Open Status Picker (1:To-Do, 2:In Progress, 3:Paused, 4:Done, 5:Canceled, 6:In Review, 7:Waiting for Reply, 8:Blocked)"),
         tr("  o / a                             Add new task (INSERT mode)"),
         tr("  i / e / cw                        Edit selected task title inline"),
         tr("  E (Shift+e) / C (Shift+c)         Edit task description (E) or Add comment (C) in Vim & sync to Jira/YouTrack"),
@@ -567,6 +593,12 @@ QString TuiTaskListView::renderTaskList(int bodyRows, int cols) {
         } else if (status == QStringLiteral("review")) {
             statusBadge = QStringLiteral("[?]");
             statusColor = FG_PURPLE;
+        } else if (status == QStringLiteral("waiting")) {
+            statusBadge = QStringLiteral("[…]");
+            statusColor = FG_CYAN;
+        } else if (status == QStringLiteral("blocked")) {
+            statusBadge = QStringLiteral("[!]");
+            statusColor = FG_RED;
         } else if (status == QStringLiteral("paused")) {
             statusBadge = QStringLiteral("[=]");
             statusColor = FG_YELLOW;

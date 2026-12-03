@@ -61,15 +61,11 @@ QString IssueTrackerService::mapRemoteStatusToLocal(const QString& remoteStatus,
         return QStringLiteral("canceled");
     }
 
-    // 2. Check Paused / On Hold / Blocked / Waiting keywords
-    if (tokens.contains(QStringLiteral("pause")) || tokens.contains(QStringLiteral("paused"))
-        || tokens.contains(QStringLiteral("hold"))
-        || tokens.contains(QStringLiteral("block")) || tokens.contains(QStringLiteral("blocked")) || tokens.contains(QStringLiteral("blocking"))
-        || tokens.contains(QStringLiteral("wait")) || tokens.contains(QStringLiteral("waiting"))
-        || tokens.contains(QStringLiteral("pending")) || tokens.contains(QStringLiteral("postpone")) || tokens.contains(QStringLiteral("postponed"))
-        || tokens.contains(QStringLiteral("draft")) || s.contains(QStringLiteral("чернетк"))
-        || s.contains(QStringLiteral("пауз")) || s.contains(QStringLiteral("очікув"))) {
-        return QStringLiteral("paused");
+    // 2. Blocked / On Hold: the task cannot move until something else happens.
+    if (tokens.contains(QStringLiteral("block")) || tokens.contains(QStringLiteral("blocked")) || tokens.contains(QStringLiteral("blocking"))
+        || tokens.contains(QStringLiteral("hold")) || tokens.contains(QStringLiteral("impediment"))
+        || s.contains(QStringLiteral("заблок"))) {
+        return QStringLiteral("blocked");
     }
 
     // 3. Review / Testing: the work is done and waits for someone else. It stays open (not Done),
@@ -78,6 +74,23 @@ QString IssueTrackerService::mapRemoteStatusToLocal(const QString& remoteStatus,
         || tokens.contains(QStringLiteral("testing")) || tokens.contains(QStringLiteral("qa"))
         || tokens.contains(QStringLiteral("verification")) || s.contains(QStringLiteral("перевірц"))) {
         return QStringLiteral("review");
+    }
+
+    // 2a. Waiting for a reply (Jira "Waiting for Info", Redmine "Feedback", "Pending").
+    if (tokens.contains(QStringLiteral("wait")) || tokens.contains(QStringLiteral("waiting"))
+        || tokens.contains(QStringLiteral("info")) || tokens.contains(QStringLiteral("feedback"))
+        || tokens.contains(QStringLiteral("pending")) || tokens.contains(QStringLiteral("awaiting"))
+        || s.contains(QStringLiteral("очікув")) || s.contains(QStringLiteral("відповід"))) {
+        return QStringLiteral("waiting");
+    }
+
+    // 2b. Paused / postponed / draft.
+    if (tokens.contains(QStringLiteral("pause")) || tokens.contains(QStringLiteral("paused"))
+        || tokens.contains(QStringLiteral("postpone")) || tokens.contains(QStringLiteral("postponed"))
+        || tokens.contains(QStringLiteral("deferred")) || tokens.contains(QStringLiteral("someday"))
+        || tokens.contains(QStringLiteral("draft")) || s.contains(QStringLiteral("чернетк"))
+        || s.contains(QStringLiteral("пауз")) || s.contains(QStringLiteral("відклад"))) {
+        return QStringLiteral("paused");
     }
 
     // 4. Check In Progress / Active keywords

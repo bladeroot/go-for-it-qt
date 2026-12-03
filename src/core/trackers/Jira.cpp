@@ -419,7 +419,16 @@ QString IssueTrackerService::pickJiraTransition(const QJsonArray& transitions, b
     // ("indeterminate") for in_progress, or a review status for review. A review status is found by
     // name first, because Jira files review and in-progress statuses under the same category. Otherwise
     // category matches win over name matches, and there is deliberately no fallback to another category.
-    const bool review = !done && localStatus == QStringLiteral("review");
+    // Waiting and blocked are found by name the same way.
+    QStringList wantedNames;
+    if (!done && localStatus == QStringLiteral("review")) {
+        wantedNames = {QStringLiteral("review"), QStringLiteral("testing")};
+    } else if (!done && localStatus == QStringLiteral("waiting")) {
+        wantedNames = {QStringLiteral("waiting"), QStringLiteral("info"), QStringLiteral("feedback")};
+    } else if (!done && localStatus == QStringLiteral("blocked")) {
+        wantedNames = {QStringLiteral("block"), QStringLiteral("hold")};
+    }
+    const bool review = !wantedNames.isEmpty();
     const QString wantedCategory = done ? QStringLiteral("done")
         : ((localStatus == QStringLiteral("in_progress") || review) ? QStringLiteral("indeterminate") : QStringLiteral("new"));
     const auto targetName = [](const QJsonValue& val) {
@@ -427,10 +436,9 @@ QString IssueTrackerService::pickJiraTransition(const QJsonArray& transitions, b
     };
     const auto idOf = [](const QJsonValue& val) { return val.toObject().value(QStringLiteral("id")).toString(); };
 
-    if (review) {
+    for (const QString& wanted : std::as_const(wantedNames)) {
         for (const QJsonValue& val : transitions) {
-            const QString name = targetName(val);
-            if (name.contains(QStringLiteral("review")) || name.contains(QStringLiteral("testing"))) return idOf(val);
+            if (targetName(val).contains(wanted)) return idOf(val);
         }
     }
     for (const QJsonValue& val : transitions) {

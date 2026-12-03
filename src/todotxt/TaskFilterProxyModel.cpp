@@ -28,6 +28,22 @@ void TaskFilterProxyModel::setStatusFilter(const QString& status) {
     emit countChanged();
 }
 
+void TaskFilterProxyModel::setStatusGroup(const QString& group) {
+    const QString norm = group.trimmed().toLower();
+    if (m_statusGroup == norm) return;
+    #if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+    beginFilterChange();
+    #endif
+    m_statusGroup = norm;
+    #if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+    endFilterChange(QSortFilterProxyModel::Direction::Rows);
+    #else
+    invalidateFilter();
+    #endif
+    emit statusGroupChanged();
+    emit countChanged();
+}
+
 void TaskFilterProxyModel::setDueFilter(const QString& filter) {
     const QString norm = filter.trimmed().toLower();
     if (m_dueFilter == norm) return;
@@ -184,6 +200,9 @@ bool TaskFilterProxyModel::filterAcceptsRow(int sourceRow, const QModelIndex& so
     }
 
     const TxtTask task = store->taskAt(sourceRow);
+    if (!m_statusGroup.isEmpty() && TxtTask::statusGroup(task.status()) != m_statusGroup) {
+        return false;
+    }
     if (!m_statusFilter.isEmpty() && task.status() != m_statusFilter) {
         return false;
     }

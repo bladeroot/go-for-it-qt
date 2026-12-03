@@ -32,6 +32,8 @@ Dialog {
         { id: "todo", label: qsTr("To-Do") },
         { id: "in_progress", label: qsTr("In Progress") },
         { id: "review", label: qsTr("In Review") },
+        { id: "waiting", label: qsTr("Waiting for Reply") },
+        { id: "blocked", label: qsTr("Blocked") },
         { id: "paused", label: qsTr("Paused") },
         { id: "done", label: qsTr("Done") },
         { id: "canceled", label: qsTr("Canceled / Rejected") }
@@ -458,7 +460,7 @@ Dialog {
                     wrapMode: Text.WordWrap
                     font.pixelSize: 11
                     opacity: 0.75
-                    text: qsTr("Map remote statuses to local views (To-Do, In Progress, Paused, Done, Canceled / Rejected). Synced issues automatically land in the mapped status view.")
+                    text: qsTr("Map remote statuses to local statuses. To-Do and In Progress tasks are in the To-Do tab, In Review and Waiting for Reply in Waiting, Blocked and Paused in On Hold, Done and Canceled / Rejected in Done.")
                 }
 
                 ListView {

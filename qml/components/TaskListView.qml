@@ -7,7 +7,9 @@ Item {
     id: listRoot
 
     required property var proxyModel
-    property bool isDoneList: false
+    // AppController.TaskView: 0 To-Do, 1 Done, 2 Waiting, 3 On Hold
+    property int taskView: 0
+    readonly property bool isDoneList: taskView === 1
     property bool showFilter: false
     property bool showAddEntry: true
 
@@ -44,13 +46,13 @@ Item {
         if (proxyRow < 0 || !listRoot.proxyModel || proxyRow >= tasksView.count) {
             return false
         }
-        app.markTaskViewed(listRoot.isDoneList, proxyRow)
-        const info = app.getTaskDetailsAt(listRoot.isDoneList, proxyRow)
+        app.markTaskViewed(listRoot.taskView, proxyRow)
+        const info = app.getTaskDetailsAt(listRoot.taskView, proxyRow)
         if (!info || info.id === undefined) {
             return false
         }
         taskDetailsDialog.openForTask(
-            listRoot.isDoneList,
+            listRoot.taskView,
             proxyRow,
             info.jiraKey !== "" ? info.jiraKey : info.description,
             info.status,
@@ -130,26 +132,23 @@ Item {
             }
         }
 
-        // Sub-status filter bar (To-Do / In Progress / In Review / Paused OR Done / Canceled)
+        // Sub-status filter bar: the statuses of this view
         TabBar {
             id: statusSubBar
             Layout.fillWidth: true
             currentIndex: 0
+            readonly property var statuses: listRoot.taskView === 1 ? ["", "done", "canceled"]
+                : (listRoot.taskView === 2 ? ["", "review", "waiting"]
+                : (listRoot.taskView === 3 ? ["", "blocked", "paused"] : ["", "todo", "in_progress"]))
             onCurrentIndexChanged: {
-                if (!listRoot.proxyModel) return
-                if (!listRoot.isDoneList) {
-                    const activeStatuses = ["", "todo", "in_progress", "review", "paused"]
-                    listRoot.proxyModel.statusFilter = activeStatuses[currentIndex] || ""
-                } else {
-                    const closedStatuses = ["", "done", "canceled"]
-                    listRoot.proxyModel.statusFilter = closedStatuses[currentIndex] || ""
-                }
+                if (listRoot.proxyModel) listRoot.proxyModel.statusFilter = statuses[currentIndex] || ""
             }
 
             Repeater {
-                model: listRoot.isDoneList
-                    ? [qsTr("All"), qsTr("Done"), qsTr("Canceled / Rejected")]
-                    : [qsTr("All"), qsTr("To-Do"), qsTr("In Progress"), qsTr("In Review"), qsTr("Paused")]
+                model: listRoot.taskView === 1 ? [qsTr("All"), qsTr("Done"), qsTr("Canceled / Rejected")]
+                    : (listRoot.taskView === 2 ? [qsTr("All"), qsTr("In Review"), qsTr("Waiting for Reply")]
+                    : (listRoot.taskView === 3 ? [qsTr("All"), qsTr("Blocked"), qsTr("Paused")]
+                    : [qsTr("All"), qsTr("To-Do"), qsTr("In Progress")]))
 
                 TabButton {
                     required property string modelData
@@ -272,7 +271,7 @@ Item {
 
         ListView {
             id: tasksView
-            objectName: listRoot.isDoneList ? "doneTasksView" : "todoTasksView"
+            objectName: ["todoTasksView", "doneTasksView", "waitingTasksView", "onHoldTasksView"][listRoot.taskView]
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
@@ -304,7 +303,7 @@ Item {
             delegate: TaskRowDelegate {
                 width: tasksView.width
                 totalCount: tasksView.count
-                isDoneList: listRoot.isDoneList
+                taskView: listRoot.taskView
                 isSelectedActive: (!listRoot.isDoneList
                     && listRoot.proxyModel.mapToSourceRow(index) === app.activeTodoRow)
                     || (listRoot.isDoneList && tasksView.currentIndex === index)
@@ -314,10 +313,10 @@ Item {
                     if (!listRoot.isDoneList) {
                         listRoot.activateRowAfterClick(listRoot.proxyModel.mapToSourceRow(index))
                     }
-                    app.markTaskViewed(listRoot.isDoneList, index)
+                    app.markTaskViewed(listRoot.taskView, index)
                 }
                 onMoveRequested: function(fromRow, toRow) {
-                    app.moveTaskRow(listRoot.isDoneList, fromRow, toRow)
+                    app.moveTaskRow(listRoot.taskView, fromRow, toRow)
                 }
                 onFilterTagClicked: function(tagFilter) {
                     filterField.text = tagFilter
@@ -328,10 +327,10 @@ Item {
                 onDetailsRequested: {
                     // Second click of a double-click: keep the active task (and a running timer).
                     pendingActivation.stop()
-                    app.markTaskViewed(listRoot.isDoneList, index)
+                    app.markTaskViewed(listRoot.taskView, index)
                     const webUrl = app.getTaskBrowserUrl(listId, jiraKey, description).toString()
                     taskDetailsDialog.openForTask(
-                        listRoot.isDoneList,
+                        listRoot.taskView,
                         index,
                         jiraKey !== "" ? jiraKey : description,
                         taskStatus,
@@ -349,7 +348,9 @@ Item {
                 visible: tasksView.count === 0
                 text: listRoot.isDoneList
                     ? qsTr("No completed or canceled tasks in this view.")
-                    : qsTr("No tasks in this status view.")
+                    : (listRoot.taskView === 2 ? qsTr("No tasks waiting for review or a reply.")
+                    : (listRoot.taskView === 3 ? qsTr("No blocked or paused tasks.")
+                    : qsTr("No tasks in this status view.")))
                 opacity: 0.6
             }
         }
@@ -397,6 +398,6 @@ Item {
 
     TaskDetailsDialog {
         id: taskDetailsDialog
-        objectName: listRoot.isDoneList ? "doneTaskDetailsDialog" : "todoTaskDetailsDialog"
+        objectName: ["todoTaskDetailsDialog", "doneTaskDetailsDialog", "waitingTaskDetailsDialog", "onHoldTaskDetailsDialog"][listRoot.taskView]
     }
 }

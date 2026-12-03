@@ -14,7 +14,7 @@ ApplicationWindow {
     visible: !app.settings.startInTray
     title: app.showingOverview ? qsTr("Go for It Qt — Lists") : (app.currentFilterTitle + " — Go for It Qt")
 
-    property int currentActivityTab: 0 // 0: To-Do, 1: Timer, 2: Done
+    property int currentActivityTab: 0 // 0: To-Do, 1: Timer, 2: Waiting, 3: On Hold, 4: Done, 5: Reports
     property bool showFilterBar: false
     property bool forceQuit: false
 
@@ -225,7 +225,7 @@ ApplicationWindow {
         onActivated: {
             if (app.showingOverview) {
                 app.showingOverview = false
-            } else if (rootWindow.currentActivityTab < 2) {
+            } else if (rootWindow.currentActivityTab < 4) {
                 rootWindow.currentActivityTab += 1
             }
         }
@@ -374,7 +374,7 @@ ApplicationWindow {
                 }
             }
 
-            Item { Layout.fillWidth: true }
+            Item { id: switcherLeftSpacer; Layout.fillWidth: true }
 
             Label {
                 visible: app.showingOverview
@@ -385,21 +385,52 @@ ApplicationWindow {
 
             TabBar {
                 id: viewSwitcher
+                objectName: "viewSwitcher"
                 visible: !app.showingOverview
                 currentIndex: rootWindow.currentActivityTab
                 onCurrentIndexChanged: rootWindow.currentActivityTab = currentIndex
 
-                TabButton {
-                    text: {
-                        var base = app.settings.switcherUseIcons ? "📋" : qsTr("To-Do")
-                        if (app.totalTodoCount > 0) {
-                            if (app.unviewedTodoCount > 0) {
-                                return base + " (" + app.unviewedTodoCount + "/" + app.totalTodoCount + ")"
-                            }
-                            return base + " (" + app.totalTodoCount + ")"
-                        }
-                        return base
+                // Icons when chosen in the settings, or when the text labels do not fit the toolbar (six tabs
+                // in a narrow window). The tab bar and the spacers around it share the free width whichever
+                // labels are shown, so the comparison does not flip back and forth.
+                readonly property bool icons: app.settings.switcherUseIcons
+                    || textLabelsWidth > switcherLeftSpacer.width + viewSwitcher.width + switcherSpacer.width
+                readonly property real textLabelsWidth: {
+                    let total = 0
+                    for (let i = 0; i < 6; ++i) {
+                        total += switcherFontMetrics.advanceWidth(tabLabel(i, false))
+                            + firstSwitcherTab.leftPadding + firstSwitcherTab.rightPadding + 16
                     }
+                    return total
+                }
+                function withCount(base, count) {
+                    return count > 0 ? base + " (" + count + ")" : base
+                }
+                function tabLabel(index, iconMode) {
+                    switch (index) {
+                    case 0: {
+                        const base = iconMode ? "📋" : qsTr("To-Do")
+                        if (app.totalTodoCount > 0 && app.unviewedTodoCount > 0) {
+                            return base + " (" + app.unviewedTodoCount + "/" + app.totalTodoCount + ")"
+                        }
+                        return withCount(base, app.totalTodoCount)
+                    }
+                    case 1: return iconMode ? "⏱" : qsTr("Timer")
+                    case 2: return withCount(iconMode ? "⏳" : qsTr("Waiting"), app.waitingProxyModel.count)
+                    case 3: return withCount(iconMode ? "⏸" : qsTr("On Hold"), app.onHoldProxyModel.count)
+                    case 4: return iconMode ? "✓" : qsTr("Done")
+                    default: return iconMode ? "📊" : qsTr("Reports")
+                    }
+                }
+
+                FontMetrics {
+                    id: switcherFontMetrics
+                    font: firstSwitcherTab.font
+                }
+
+                TabButton {
+                    id: firstSwitcherTab
+                    text: viewSwitcher.tabLabel(0, viewSwitcher.icons)
                     ToolTip.visible: hovered
                     ToolTip.text: app.unviewedTodoCount > 0
                         ? (qsTr("To-Do") + " (" + app.unviewedTodoCount + " " + qsTr("unread") + " / " + app.totalTodoCount + " " + qsTr("total") + ")")
@@ -407,26 +438,38 @@ ApplicationWindow {
                     width: implicitWidth + 16
                 }
                 TabButton {
-                    text: app.settings.switcherUseIcons ? "⏱" : qsTr("Timer")
-                    ToolTip.visible: hovered && app.settings.switcherUseIcons
+                    text: viewSwitcher.tabLabel(1, viewSwitcher.icons)
+                    ToolTip.visible: hovered && viewSwitcher.icons
                     ToolTip.text: qsTr("Timer")
                     width: implicitWidth + 16
                 }
                 TabButton {
-                    text: app.settings.switcherUseIcons ? "✓" : qsTr("Done")
-                    ToolTip.visible: hovered && app.settings.switcherUseIcons
+                    text: viewSwitcher.tabLabel(2, viewSwitcher.icons)
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Waiting for review or a reply")
+                    width: implicitWidth + 16
+                }
+                TabButton {
+                    text: viewSwitcher.tabLabel(3, viewSwitcher.icons)
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Blocked or paused tasks")
+                    width: implicitWidth + 16
+                }
+                TabButton {
+                    text: viewSwitcher.tabLabel(4, viewSwitcher.icons)
+                    ToolTip.visible: hovered && viewSwitcher.icons
                     ToolTip.text: qsTr("Done")
                     width: implicitWidth + 16
                 }
                 TabButton {
-                    text: app.settings.switcherUseIcons ? "📊" : qsTr("Reports")
-                    ToolTip.visible: hovered && app.settings.switcherUseIcons
+                    text: viewSwitcher.tabLabel(5, viewSwitcher.icons)
+                    ToolTip.visible: hovered && viewSwitcher.icons
                     ToolTip.text: qsTr("Productivity Dashboard & Reports")
                     width: implicitWidth + 16
                 }
             }
 
-            Item { Layout.fillWidth: true }
+            Item { id: switcherSpacer; Layout.fillWidth: true }
 
             ToolButton {
                 visible: !app.showingOverview && app.isCurrentListRemote
@@ -502,7 +545,7 @@ ApplicationWindow {
                         text: qsTr("📊 Productivity Dashboard & Reports")
                         onTriggered: {
                             app.showingOverview = false
-                            rootWindow.currentActivityTab = 3
+                            rootWindow.currentActivityTab = 5
                         }
                     }
                     MenuItem {

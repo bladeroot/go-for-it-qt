@@ -123,6 +123,14 @@ bool TxtTask::isClosedStatus(const QString& status) {
     return norm == QStringLiteral("done") || norm == QStringLiteral("canceled");
 }
 
+QString TxtTask::statusGroup(const QString& status) {
+    const QString norm = normalizeStatus(status);
+    if (isClosedStatus(norm)) return QStringLiteral("closed");
+    if (norm == QStringLiteral("review") || norm == QStringLiteral("waiting")) return QStringLiteral("waiting");
+    if (norm == QStringLiteral("blocked") || norm == QStringLiteral("paused")) return QStringLiteral("on_hold");
+    return QStringLiteral("active");
+}
+
 void TxtTask::setDone(bool done) {
     if (m_done == done && (done ? isClosedStatus(m_status) : !isClosedStatus(m_status))) {
         return;

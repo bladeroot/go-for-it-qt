@@ -28,7 +28,7 @@ struct TodoListEntry {
     QString apiToken;
     bool autoWorklog = true;
     bool syncStatusToRemote = false;
-    QVariantMap statusMapping; // remoteStatusName -> "todo" | "in_progress" | "review" | "paused" | "done" | "canceled"
+    QVariantMap statusMapping; // remoteStatusName -> "todo" | "in_progress" | "review" | "waiting" | "blocked" | "paused" | "done" | "canceled"
     QVariantMap priorityMapping; // remotePriorityName -> "A" | "B" | "C" | "D" | "E" | "none"
 };
 

@@ -21,6 +21,10 @@ Item {
         } else if (taskListPageRoot.currentTab === 1) {
             return timerView.openActiveTaskDetails()
         } else if (taskListPageRoot.currentTab === 2) {
+            return waitingListView.openSelectedTaskDetails()
+        } else if (taskListPageRoot.currentTab === 3) {
+            return onHoldListView.openSelectedTaskDetails()
+        } else if (taskListPageRoot.currentTab === 4) {
             return doneListView.openSelectedTaskDetails()
         }
         return false
@@ -61,7 +65,7 @@ Item {
             id: todoListView
             objectName: "todoListView"
             proxyModel: app.todoProxyModel
-            isDoneList: false
+            taskView: 0
             showFilter: taskListPageRoot.filterVisible
             showAddEntry: true
         }
@@ -71,9 +75,27 @@ Item {
         }
 
         TaskListView {
+            id: waitingListView
+            objectName: "waitingListView"
+            proxyModel: app.waitingProxyModel
+            taskView: 2
+            showFilter: taskListPageRoot.filterVisible
+            showAddEntry: false
+        }
+
+        TaskListView {
+            id: onHoldListView
+            objectName: "onHoldListView"
+            proxyModel: app.onHoldProxyModel
+            taskView: 3
+            showFilter: taskListPageRoot.filterVisible
+            showAddEntry: false
+        }
+
+        TaskListView {
             id: doneListView
             proxyModel: app.doneProxyModel
-            isDoneList: true
+            taskView: 1
             showFilter: taskListPageRoot.filterVisible
             showAddEntry: false
         }

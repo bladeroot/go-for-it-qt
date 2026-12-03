@@ -29,6 +29,8 @@ AppController::AppController(const QString& logFilePath, const QString& customDb
     , m_taskManager(this)
     , m_todoProxy(this)
     , m_doneProxy(this)
+    , m_waitingProxy(this)
+    , m_onHoldProxy(this)
     , m_activityLog(logFilePath)
     , m_analytics(this)
     , m_ambient(&m_timer, this)
@@ -65,6 +67,12 @@ AppController::AppController(const QString& logFilePath, const QString& customDb
     connect(&m_todoProxy, &QAbstractItemModel::modelReset, this, &AppController::taskNavigationChanged);
     connect(&m_todoProxy, &QAbstractItemModel::layoutChanged, this, &AppController::taskNavigationChanged);
     m_doneProxy.setSourceModel(m_taskManager.doneModel());
+    // To-Do, Waiting and On Hold are three views of the open tasks, split by status group.
+    m_todoProxy.setStatusGroup(QStringLiteral("active"));
+    m_waitingProxy.setSourceModel(m_taskManager.todoModel());
+    m_waitingProxy.setStatusGroup(QStringLiteral("waiting"));
+    m_onHoldProxy.setSourceModel(m_taskManager.todoModel());
+    m_onHoldProxy.setStatusGroup(QStringLiteral("on_hold"));
 
     connect(&m_timer, &TaskTimer::timerStopped, this, &AppController::onTimerStopped);
     connect(&m_timer, &TaskTimer::timerFinished, this, [this](bool wasBreak) {
@@ -482,8 +490,9 @@ void AppController::addNewTask(const QString& simpleText) {
     }
 }
 
-bool AppController::toggleTaskDone(bool fromDoneList, int proxyRow) {
-    TaskFilterProxyModel& proxy = fromDoneList ? m_doneProxy : m_todoProxy;
+bool AppController::toggleTaskDone(int view, int proxyRow) {
+    const bool fromDoneList = view == DoneView;
+    TaskFilterProxyModel& proxy = proxyFor(view);
     const int sourceRow = proxy.mapToSourceRow(proxyRow);
     if (sourceRow < 0) return false;
     return toggleTaskDoneSource(fromDoneList, sourceRow);
@@ -539,8 +548,9 @@ bool AppController::toggleTaskDoneSource(bool fromDoneList, int sourceRow) {
     return true;
 }
 
-bool AppController::changeTaskStatus(bool fromDoneList, int proxyRow, const QString& newStatus) {
-    TaskFilterProxyModel& proxy = fromDoneList ? m_doneProxy : m_todoProxy;
+bool AppController::changeTaskStatus(int view, int proxyRow, const QString& newStatus) {
+    const bool fromDoneList = view == DoneView;
+    TaskFilterProxyModel& proxy = proxyFor(view);
     const int sourceRow = proxy.mapToSourceRow(proxyRow);
     if (sourceRow < 0) return false;
     return changeTaskStatusSource(fromDoneList, sourceRow, newStatus);
@@ -601,8 +611,9 @@ bool AppController::changeTaskStatusSource(bool fromDoneList, int sourceRow, con
     return true;
 }
 
-bool AppController::changeTaskPriority(bool fromDoneList, int proxyRow, const QString& priorityLetter) {
-    TaskFilterProxyModel& proxy = fromDoneList ? m_doneProxy : m_todoProxy;
+bool AppController::changeTaskPriority(int view, int proxyRow, const QString& priorityLetter) {
+    const bool fromDoneList = view == DoneView;
+    TaskFilterProxyModel& proxy = proxyFor(view);
     TaskStoreModel* store = fromDoneList ? m_taskManager.doneModel() : m_taskManager.todoModel();
     const int sourceRow = proxy.mapToSourceRow(proxyRow);
     if (sourceRow < 0) return false;
@@ -620,8 +631,9 @@ bool AppController::changeTaskPriority(bool fromDoneList, int proxyRow, const QS
     return store->setData(idx, prio, TaskStoreModel::PriorityRole);
 }
 
-bool AppController::updateTaskText(bool fromDoneList, int proxyRow, const QString& simpleText) {
-    TaskFilterProxyModel& proxy = fromDoneList ? m_doneProxy : m_todoProxy;
+bool AppController::updateTaskText(int view, int proxyRow, const QString& simpleText) {
+    const bool fromDoneList = view == DoneView;
+    TaskFilterProxyModel& proxy = proxyFor(view);
     TaskStoreModel* store = fromDoneList ? m_taskManager.doneModel() : m_taskManager.todoModel();
     const int sourceRow = proxy.mapToSourceRow(proxyRow);
     if (sourceRow < 0) return false;
@@ -635,17 +647,19 @@ bool AppController::updateTaskText(bool fromDoneList, int proxyRow, const QStrin
     return true;
 }
 
-qint64 AppController::getTaskIdAt(bool fromDoneList, int proxyRow) const {
-    const TaskFilterProxyModel& proxy = fromDoneList ? m_doneProxy : m_todoProxy;
+qint64 AppController::getTaskIdAt(int view, int proxyRow) const {
+    const bool fromDoneList = view == DoneView;
+    const TaskFilterProxyModel& proxy = proxyFor(view);
     const TaskStoreModel* store = fromDoneList ? m_taskManager.doneModel() : m_taskManager.todoModel();
     const int sourceRow = proxy.mapToSourceRow(proxyRow);
     if (sourceRow < 0 || sourceRow >= store->tasks().size()) return -1;
     return store->taskAt(sourceRow).id();
 }
 
-int AppController::findProxyRowByTaskId(bool fromDoneList, qint64 taskId) const {
+int AppController::findProxyRowByTaskId(int view, qint64 taskId) const {
+    const bool fromDoneList = view == DoneView;
     if (taskId <= 0) return -1;
-    const TaskFilterProxyModel& proxy = fromDoneList ? m_doneProxy : m_todoProxy;
+    const TaskFilterProxyModel& proxy = proxyFor(view);
     const TaskStoreModel* store = fromDoneList ? m_taskManager.doneModel() : m_taskManager.todoModel();
     const auto& tasks = store->tasks();
     for (int i = 0; i < tasks.size(); ++i) {
@@ -656,8 +670,9 @@ int AppController::findProxyRowByTaskId(bool fromDoneList, qint64 taskId) const 
     return -1;
 }
 
-QVariantMap AppController::getTaskDetailsAt(bool fromDoneList, int proxyRow) const {
-    const TaskFilterProxyModel& proxy = fromDoneList ? m_doneProxy : m_todoProxy;
+QVariantMap AppController::getTaskDetailsAt(int view, int proxyRow) const {
+    const bool fromDoneList = view == DoneView;
+    const TaskFilterProxyModel& proxy = proxyFor(view);
     const TaskStoreModel* store = fromDoneList ? m_taskManager.doneModel() : m_taskManager.todoModel();
     const int sourceRow = proxy.mapToSourceRow(proxyRow);
     if (sourceRow < 0 || sourceRow >= store->tasks().size()) {
@@ -667,6 +682,7 @@ QVariantMap AppController::getTaskDetailsAt(bool fromDoneList, int proxyRow) con
     return {
         {QStringLiteral("id"), task.id()},
         {QStringLiteral("fromDoneList"), fromDoneList},
+        {QStringLiteral("taskView"), view},
         {QStringLiteral("proxyRow"), proxyRow},
         {QStringLiteral("jiraKey"), task.jiraKey()},
         {QStringLiteral("description"), task.description()},
@@ -793,8 +809,9 @@ bool AppController::changeTaskPriorityById(qint64 taskId, const QString& priorit
     return false;
 }
 
-bool AppController::updateTaskDetails(bool fromDoneList, int proxyRow, const QString& details) {
-    TaskFilterProxyModel& proxy = fromDoneList ? m_doneProxy : m_todoProxy;
+bool AppController::updateTaskDetails(int view, int proxyRow, const QString& details) {
+    const bool fromDoneList = view == DoneView;
+    TaskFilterProxyModel& proxy = proxyFor(view);
     TaskStoreModel* store = fromDoneList ? m_taskManager.doneModel() : m_taskManager.todoModel();
     const int sourceRow = proxy.mapToSourceRow(proxyRow);
     if (sourceRow < 0) return false;
@@ -815,9 +832,10 @@ bool AppController::updateTaskDetails(bool fromDoneList, int proxyRow, const QSt
     return true;
 }
 
-bool AppController::addTaskComment(bool fromDoneList, int proxyRow, const QString& commentText) {
+bool AppController::addTaskComment(int view, int proxyRow, const QString& commentText) {
+    const bool fromDoneList = view == DoneView;
     if (commentText.trimmed().isEmpty()) return false;
-    TaskFilterProxyModel& proxy = fromDoneList ? m_doneProxy : m_todoProxy;
+    TaskFilterProxyModel& proxy = proxyFor(view);
     TaskStoreModel* store = fromDoneList ? m_taskManager.doneModel() : m_taskManager.todoModel();
     const int sourceRow = proxy.mapToSourceRow(proxyRow);
     if (sourceRow < 0) return false;
@@ -853,15 +871,17 @@ int AppController::totalTodoCount() const {
     return m_taskManager.todoModel()->totalTodoCount();
 }
 
-bool AppController::markTaskViewed(bool fromDoneList, int proxyRow) {
+bool AppController::markTaskViewed(int view, int proxyRow) {
+    const bool fromDoneList = view == DoneView;
     if (fromDoneList) return false;
-    const int sourceRow = m_todoProxy.mapToSourceRow(proxyRow);
+    const int sourceRow = proxyFor(view).mapToSourceRow(proxyRow);
     if (sourceRow < 0) return false;
     return m_taskManager.todoModel()->markTaskViewed(sourceRow);
 }
 
-bool AppController::removeTask(bool fromDoneList, int proxyRow) {
-    TaskFilterProxyModel& proxy = fromDoneList ? m_doneProxy : m_todoProxy;
+bool AppController::removeTask(int view, int proxyRow) {
+    const bool fromDoneList = view == DoneView;
+    TaskFilterProxyModel& proxy = proxyFor(view);
     TaskStoreModel* store = fromDoneList ? m_taskManager.doneModel() : m_taskManager.todoModel();
     const int sourceRow = proxy.mapToSourceRow(proxyRow);
     if (sourceRow < 0) return false;
@@ -897,8 +917,9 @@ bool AppController::removeTask(bool fromDoneList, int proxyRow) {
     return true;
 }
 
-void AppController::moveTaskRow(bool fromDoneList, int fromProxyRow, int toProxyRow) {
-    TaskFilterProxyModel& proxy = fromDoneList ? m_doneProxy : m_todoProxy;
+void AppController::moveTaskRow(int view, int fromProxyRow, int toProxyRow) {
+    const bool fromDoneList = view == DoneView;
+    TaskFilterProxyModel& proxy = proxyFor(view);
     TaskStoreModel* store = fromDoneList ? m_taskManager.doneModel() : m_taskManager.todoModel();
     const int fromSource = proxy.mapToSourceRow(fromProxyRow);
     const int toSource = proxy.mapToSourceRow(toProxyRow);
@@ -1051,6 +1072,31 @@ QStringList AppController::remoteListsWithoutToken() const {
         }
     }
     return names;
+}
+
+TaskFilterProxyModel& AppController::proxyFor(int view) {
+    switch (view) {
+    case DoneView: return m_doneProxy;
+    case WaitingView: return m_waitingProxy;
+    case OnHoldView: return m_onHoldProxy;
+    default: return m_todoProxy;
+    }
+}
+
+const TaskFilterProxyModel& AppController::proxyFor(int view) const {
+    return const_cast<AppController*>(this)->proxyFor(view);
+}
+
+void AppController::setFilterQueryForAllViews(const QString& query) {
+    for (TaskFilterProxyModel* proxy : {&m_todoProxy, &m_doneProxy, &m_waitingProxy, &m_onHoldProxy}) {
+        proxy->setFilterQuery(query);
+    }
+}
+
+void AppController::setDueFilterForOpenViews(const QString& filter) {
+    for (TaskFilterProxyModel* proxy : {&m_todoProxy, &m_waitingProxy, &m_onHoldProxy}) {
+        proxy->setDueFilter(filter);
+    }
 }
 
 QString AppController::backupImportedMessage() const {
@@ -1362,8 +1408,8 @@ QUrl AppController::getTaskBrowserUrl(const QString& listId, const QString& jira
     return IssueTrackerService::buildIssueBrowserUrl(listEntry, jiraKey, description);
 }
 
-QUrl AppController::taskBrowserUrl(bool fromDoneList, int proxyRow) const {
-    const TaskFilterProxyModel* proxy = fromDoneList ? &m_doneProxy : &m_todoProxy;
+QUrl AppController::taskBrowserUrl(int view, int proxyRow) const {
+    const TaskFilterProxyModel* proxy = &proxyFor(view);
     if (proxyRow < 0 || proxyRow >= proxy->rowCount()) return QUrl();
 
     const QModelIndex idx = proxy->index(proxyRow, 0);
@@ -1374,8 +1420,8 @@ QUrl AppController::taskBrowserUrl(bool fromDoneList, int proxyRow) const {
     return getTaskBrowserUrl(listId, jiraKey, description);
 }
 
-void AppController::openTaskInBrowser(bool fromDoneList, int proxyRow) {
-    const QUrl url = taskBrowserUrl(fromDoneList, proxyRow);
+void AppController::openTaskInBrowser(int view, int proxyRow) {
+    const QUrl url = taskBrowserUrl(view, proxyRow);
     if (!url.isValid() || url.isEmpty()) {
         m_notifications.notifyTaskEvent(tr("Go for It"), tr("No web URL available for this task."));
         return;
@@ -1398,8 +1444,9 @@ void AppController::openUrlExternally(const QUrl& url) {
 
 void AppController::followCurrentDate(const QDate& today) {
     // The proxies cache which rows pass "today"/"overdue"/"week"; pinning the date re-filters them when it changes.
-    m_todoProxy.setReferenceDate(today);
-    m_doneProxy.setReferenceDate(today);
+    for (TaskFilterProxyModel* proxy : {&m_todoProxy, &m_doneProxy, &m_waitingProxy, &m_onHoldProxy}) {
+        proxy->setReferenceDate(today);
+    }
 }
 
 void AppController::checkDueReminders() {

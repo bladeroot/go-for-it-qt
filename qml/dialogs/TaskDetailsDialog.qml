@@ -12,7 +12,7 @@ Dialog {
     modal: true
     standardButtons: Dialog.Save | Dialog.Close
 
-    property bool fromDoneList: false
+    property int taskView: 0  // AppController.TaskView of the list the dialog was opened from
     property int taskRow: -1
     property var taskId: -1
     property string taskTitle: ""
@@ -25,10 +25,10 @@ Dialog {
     property string loadedFilePath: ""
     property string taskWebUrl: ""
 
-    function openForTask(isDoneList, rowIdx, titleStr, statusStr, detailsStr, commentsList, webUrl, prioStr, dueStr) {
-        fromDoneList = isDoneList
+    function openForTask(viewIdx, rowIdx, titleStr, statusStr, detailsStr, commentsList, webUrl, prioStr, dueStr) {
+        taskView = viewIdx
         taskRow = rowIdx
-        taskId = (typeof app !== "undefined" && app && app.getTaskIdAt) ? app.getTaskIdAt(isDoneList, rowIdx) : -1
+        taskId = (typeof app !== "undefined" && app && app.getTaskIdAt) ? app.getTaskIdAt(viewIdx, rowIdx) : -1
         taskTitle = titleStr
         taskStatus = statusStr || "todo"
         taskPriority = prioStr || ""
@@ -103,7 +103,7 @@ Dialog {
                     if (detailsDialog.taskId > 0 && typeof app !== "undefined" && app && app.changeTaskPriorityById) {
                         app.changeTaskPriorityById(detailsDialog.taskId, model[idx].id)
                     } else {
-                        app.changeTaskPriority(detailsDialog.fromDoneList, detailsDialog.taskRow, model[idx].id)
+                        app.changeTaskPriority(detailsDialog.taskView, detailsDialog.taskRow, model[idx].id)
                     }
                 }
             }
@@ -277,7 +277,7 @@ Dialog {
                             if (detailsDialog.taskId > 0 && typeof app !== "undefined" && app && app.addTaskCommentById) {
                                 ok = app.addTaskCommentById(detailsDialog.taskId, body)
                             } else if (typeof app !== "undefined" && app && app.addTaskComment) {
-                                ok = app.addTaskComment(detailsDialog.fromDoneList, detailsDialog.taskRow, body)
+                                ok = app.addTaskComment(detailsDialog.taskView, detailsDialog.taskRow, body)
                             }
                             if (!ok) return
                             let updated = detailsDialog.taskComments ? detailsDialog.taskComments.slice() : []
@@ -299,7 +299,7 @@ Dialog {
         if (taskId > 0 && typeof app !== "undefined" && app && app.updateTaskDetailsById) {
             app.updateTaskDetailsById(taskId, detailsArea.text)
         } else if (taskRow >= 0) {
-            app.updateTaskDetails(fromDoneList, taskRow, detailsArea.text)
+            app.updateTaskDetails(taskView, taskRow, detailsArea.text)
         }
     }
 }

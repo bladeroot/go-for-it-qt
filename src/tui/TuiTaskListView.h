@@ -44,6 +44,9 @@ public:
     void setShowPreview(bool show) { m_showPreview = show; }
 
     bool isClosedTab() const;
+    // AppController::TaskView of the current tab, for the (view, proxy row) API.
+    int currentTaskView() const;
+    static constexpr int TabCount = 7;
     TaskFilterProxyModel* currentProxy() const;
 
     void switchViewTab(int tabIndex);
@@ -60,7 +63,7 @@ public:
 
 private:
     AppController* m_app = nullptr;
-    int m_viewTab = 0; // 0:All Open, 1:To-Do, 2:In Progress, 3:Paused, 4:Done, 5:Canceled
+    int m_viewTab = 0; // 0:Active, 1:To-Do, 2:In Progress, 3:Waiting, 4:On Hold, 5:Done, 6:Canceled
     int m_selectedRow = 0;
     int m_scrollOffset = 0;
     int m_detailsScroll = 0;

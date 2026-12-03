@@ -459,6 +459,97 @@ private slots:
     // Main window: double-clicking a task row or pressing Enter/Return must open the task details
     // dialog (description & comments) both in the task list view and in the timer view, rather than
     // entering inline title editing or requiring the small row icon button.
+    // The main window has the tabs To-Do | Timer | Waiting | On Hold | Done | Reports. Waiting and On Hold
+    // list the open tasks of their statuses (and the To-Do list no longer does), and opening a task there
+    // shows that task, not the one at the same row of the To-Do list.
+    void testWaitingAndOnHoldTabsListTheirTasks() {
+        const QString dbPath = m_testSandbox.filePath(QStringLiteral("qml_views.db"));
+        QFile::remove(dbPath);
+        AppController controller(QString(), dbPath);
+        const QString listId = controller.listManager()->addList(QStringLiteral("Views"));
+        controller.selectListById(listId);
+        while (controller.todoProxyModel()->rowCount() > 0) QVERIFY(controller.removeTask(AppController::TodoView, 0));
+        controller.addNewTask(QStringLiteral("doing"));
+        controller.addNewTask(QStringLiteral("asked"));
+        controller.addNewTask(QStringLiteral("stuck"));
+        const auto setStatus = [&](const QString& text, const QString& status) {
+            auto* p = controller.todoProxyModel();
+            for (int r = 0; r < p->rowCount(); ++r) {
+                if (p->data(p->index(r, 0), TaskStoreModel::DescriptionRole).toString() == text) {
+                    QVERIFY(controller.updateTaskDetails(AppController::TodoView, r, text + QStringLiteral(" details")));
+                    QVERIFY(controller.changeTaskStatus(AppController::TodoView, r, status));
+                    return;
+                }
+            }
+            QFAIL(qPrintable(text));
+        };
+        setStatus(QStringLiteral("asked"), QStringLiteral("waiting"));
+        setStatus(QStringLiteral("stuck"), QStringLiteral("blocked"));
+        controller.setShowingOverview(false);
+
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty(QStringLiteral("app"), &controller);
+        engine.rootContext()->setContextProperty(QStringLiteral("showAboutOnStart"), false);
+        const QString srcRoot = QCoreApplication::applicationDirPath() + QStringLiteral("/GoForIt/qml");
+        const QString qmlRoot = m_testSandbox.filePath(QStringLiteral("qml_views_qml"));
+        QDir(qmlRoot).removeRecursively();
+        QDirIterator it(srcRoot, {QStringLiteral("*.qml")}, QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString f = it.next();
+            const QString dst = qmlRoot + f.mid(srcRoot.size());
+            QDir().mkpath(QFileInfo(dst).absolutePath());
+            QVERIFY(QFile::copy(f, dst));
+        }
+        QQmlComponent comp(&engine, QUrl::fromLocalFile(qmlRoot + QStringLiteral("/Main.qml")));
+        std::unique_ptr<QObject> root(comp.create());
+        QVERIFY2(root, qPrintable(comp.errorString()));
+        QWindow* mainWindow = qobject_cast<QWindow*>(root.get());
+        QVERIFY(mainWindow);
+        mainWindow->show();
+        QCoreApplication::processEvents();
+
+        QObject* todoView = root->findChild<QObject*>(QStringLiteral("todoTasksView"));
+        QObject* waitingView = root->findChild<QObject*>(QStringLiteral("waitingTasksView"));
+        QObject* onHoldView = root->findChild<QObject*>(QStringLiteral("onHoldTasksView"));
+        QVERIFY2(todoView && waitingView && onHoldView, "task list views not found");
+        QCOMPARE(todoView->property("count").toInt(), 1);
+        QCOMPARE(waitingView->property("count").toInt(), 1);
+        QCOMPARE(onHoldView->property("count").toInt(), 1);
+
+        // Six text tabs do not fit a narrow window: the tab bar shows icons there, text in a wide one.
+        QObject* switcher = root->findChild<QObject*>(QStringLiteral("viewSwitcher"));
+        QVERIFY(switcher);
+        const bool iconsSetting = controller.settings()->switcherUseIcons();
+        controller.settings()->setSwitcherUseIcons(false);
+        mainWindow->setWidth(1400);
+        QTRY_COMPARE(switcher->property("icons").toBool(), false);
+        mainWindow->setWidth(360);
+        QTRY_COMPARE(switcher->property("icons").toBool(), true);
+        mainWindow->setWidth(1400);
+        QTRY_COMPARE(switcher->property("icons").toBool(), false);
+        controller.settings()->setSwitcherUseIcons(iconsSetting);
+
+        root->setProperty("currentActivityTab", 3);
+        QCoreApplication::processEvents();
+        QObject* onHoldList = root->findChild<QObject*>(QStringLiteral("onHoldListView"));
+        QObject* onHoldDialog = root->findChild<QObject*>(QStringLiteral("onHoldTaskDetailsDialog"));
+        QVERIFY(onHoldList && onHoldDialog);
+        QVariant opened;
+        QVERIFY(QMetaObject::invokeMethod(onHoldList, "openDetailsForRow", Q_RETURN_ARG(QVariant, opened), Q_ARG(QVariant, 0)));
+        QVERIFY(opened.toBool());
+        QCoreApplication::processEvents();
+        QCOMPARE(onHoldDialog->property("visible").toBool(), true);
+        QCOMPARE(onHoldDialog->property("taskDetails").toString(), QStringLiteral("stuck details"));
+        QVERIFY(QMetaObject::invokeMethod(onHoldDialog, "close"));
+        QCoreApplication::processEvents();
+
+        // Back to work from the Waiting tab: the task moves to the To-Do list.
+        QVERIFY(controller.changeTaskStatus(AppController::WaitingView, 0, QStringLiteral("in_progress")));
+        QCoreApplication::processEvents();
+        QCOMPARE(waitingView->property("count").toInt(), 0);
+        QCOMPARE(todoView->property("count").toInt(), 2);
+    }
+
     void testMainWindowOpensTaskDetailsOnDoubleClickAndEnter() {
         const QString dbPath = m_testSandbox.filePath(QStringLiteral("open_details.db"));
         QFile::remove(dbPath);

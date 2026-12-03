@@ -10,6 +10,8 @@ class TaskFilterProxyModel : public QSortFilterProxyModel {
     Q_OBJECT
     Q_PROPERTY(QString filterQuery READ filterQuery WRITE setFilterQuery NOTIFY filterQueryChanged)
     Q_PROPERTY(QString statusFilter READ statusFilter WRITE setStatusFilter NOTIFY statusFilterChanged)
+    // Empty: every task of the source model; else only tasks whose TxtTask::statusGroup() matches.
+    Q_PROPERTY(QString statusGroup READ statusGroup WRITE setStatusGroup NOTIFY statusGroupChanged)
     Q_PROPERTY(QString dueFilter READ dueFilter WRITE setDueFilter NOTIFY dueFilterChanged)
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
 
@@ -37,6 +39,9 @@ public:
     [[nodiscard]] QString statusFilter() const { return m_statusFilter; }
     void setStatusFilter(const QString& status);
 
+    [[nodiscard]] QString statusGroup() const { return m_statusGroup; }
+    void setStatusGroup(const QString& group);
+
     [[nodiscard]] QString dueFilter() const { return m_dueFilter; }
     void setDueFilter(const QString& filter);
 
@@ -49,6 +54,7 @@ public:
 signals:
     void filterQueryChanged();
     void statusFilterChanged();
+    void statusGroupChanged();
     void dueFilterChanged();
     void countChanged();
 
@@ -61,6 +67,7 @@ private:
 
     QString m_filterQuery;
     QString m_statusFilter;
+    QString m_statusGroup;
     QString m_dueFilter;
     QDate m_referenceDate;
     QVector<TxtPart> m_searchParts;

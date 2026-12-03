@@ -490,7 +490,7 @@ private slots:
         QCOMPARE(ytItems[0].durationSeconds, 2700U);
         QCOMPARE(ytItems[0].description, QStringLiteral("YT-55 Add YouTrack workItems sync +YT @Open"));
         QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("In Progress")), QStringLiteral("in_progress"));
-        QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("On Hold")), QStringLiteral("paused"));
+        QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("On Hold")), QStringLiteral("blocked"));
         QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("Resolved")), QStringLiteral("done"));
         QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("Won't Fix")), QStringLiteral("canceled"));
         QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("merged")), QStringLiteral("done"));
@@ -2244,7 +2244,7 @@ private slots:
         QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("Ready for Testing")), QStringLiteral("review"));
         QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("QA")), QStringLiteral("review"));
         QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("In Progress"), QStringLiteral("indeterminate")), QStringLiteral("in_progress"));
-        QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("Waiting for review")), QStringLiteral("paused"));
+        QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("Waiting for review")), QStringLiteral("review"));
         QVERIFY(!TxtTask::isClosedStatus(QStringLiteral("review")));
 
         DatabaseManager& db = DatabaseManager::instance();
@@ -2278,6 +2278,68 @@ private slots:
         QCOMPARE(IssueTrackerService::pickJiraTransition(transitions, false, QStringLiteral("in_progress")), QStringLiteral("11"));
         QCOMPARE(IssueTrackerService::pickJiraTransition(transitions, false, QStringLiteral("todo")), QStringLiteral("41"));
         QCOMPARE(IssueTrackerService::pickJiraTransition(transitions, true, QStringLiteral("done")), QStringLiteral("31"));
+    }
+
+    // Local statuses "waiting" (for a reply) and "blocked": open statuses with their own tabs (Waiting with
+    // review, On Hold with paused). Tracker statuses map to them by name, a synced issue lands in the open
+    // list with that status, and Jira picks a transition of that name.
+    void testWaitingAndBlockedStatusesMapAndStayOpen() {
+        QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("Waiting for Info"), QStringLiteral("indeterminate")), QStringLiteral("waiting"));
+        QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("Feedback")), QStringLiteral("waiting"));
+        QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("Pending")), QStringLiteral("waiting"));
+        QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("Очікує відповіді")), QStringLiteral("waiting"));
+        QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("Blocked"), QStringLiteral("indeterminate")), QStringLiteral("blocked"));
+        QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("On Hold")), QStringLiteral("blocked"));
+        QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("Заблоковано")), QStringLiteral("blocked"));
+        QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("Unblocked")), QStringLiteral("todo"));
+        QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("Postponed")), QStringLiteral("paused"));
+        QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("Draft")), QStringLiteral("paused"));
+        QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("Waiting for review")), QStringLiteral("review"));
+        for (const QString& st : {QStringLiteral("waiting"), QStringLiteral("blocked")}) {
+            QVERIFY2(!TxtTask::isClosedStatus(st), qPrintable(st));
+        }
+        QCOMPARE(TxtTask::statusGroup(QStringLiteral("todo")), QStringLiteral("active"));
+        QCOMPARE(TxtTask::statusGroup(QStringLiteral("in_progress")), QStringLiteral("active"));
+        QCOMPARE(TxtTask::statusGroup(QStringLiteral("review")), QStringLiteral("waiting"));
+        QCOMPARE(TxtTask::statusGroup(QStringLiteral("waiting")), QStringLiteral("waiting"));
+        QCOMPARE(TxtTask::statusGroup(QStringLiteral("blocked")), QStringLiteral("on_hold"));
+        QCOMPARE(TxtTask::statusGroup(QStringLiteral("paused")), QStringLiteral("on_hold"));
+        QCOMPARE(TxtTask::statusGroup(QStringLiteral("canceled")), QStringLiteral("closed"));
+
+        DatabaseManager& db = DatabaseManager::instance();
+        QVERIFY(db.initialize(m_testSandbox.filePath(QStringLiteral("waiting_status.db"))));
+        TodoListEntry entry;
+        entry.id = QStringLiteral("waiting_jira");
+        entry.name = QStringLiteral("Waiting Jira");
+        entry.provider = QStringLiteral("Jira");
+        QVERIFY(db.saveList(entry, 0));
+        RemoteIssueItem waiting;
+        waiting.key = QStringLiteral("WAIT-1");
+        waiting.description = QStringLiteral("WAIT-1 Needs an answer");
+        waiting.remoteStatus = QStringLiteral("Waiting for Info");
+        waiting.remoteStatusCategory = QStringLiteral("indeterminate");
+        RemoteIssueItem blocked = waiting;
+        blocked.key = QStringLiteral("WAIT-2");
+        blocked.description = QStringLiteral("WAIT-2 Blocked by the vendor");
+        blocked.remoteStatus = QStringLiteral("Blocked");
+        IssueTrackerService svc;
+        svc.processSyncedItems(entry, {waiting, blocked}, QStringLiteral("Jira"), false, false, false);
+        QStringList statuses;
+        for (const TxtTask& t : db.loadTasks(entry.id, false)) statuses << t.jiraKey() + QLatin1Char('=') + t.status();
+        statuses.sort();
+        QCOMPARE(statuses, (QStringList{QStringLiteral("WAIT-1=waiting"), QStringLiteral("WAIT-2=blocked")}));
+        QVERIFY(db.loadTasks(entry.id, true).isEmpty());
+
+        const QJsonArray transitions = QJsonDocument::fromJson(R"([
+            {"id": "11", "to": {"name": "In Progress", "statusCategory": {"key": "indeterminate"}}},
+            {"id": "51", "to": {"name": "Waiting for Info", "statusCategory": {"key": "indeterminate"}}},
+            {"id": "61", "to": {"name": "Blocked", "statusCategory": {"key": "indeterminate"}}},
+            {"id": "41", "to": {"name": "To Do", "statusCategory": {"key": "new"}}}
+        ])").array();
+        QCOMPARE(IssueTrackerService::pickJiraTransition(transitions, false, QStringLiteral("waiting")), QStringLiteral("51"));
+        QCOMPARE(IssueTrackerService::pickJiraTransition(transitions, false, QStringLiteral("blocked")), QStringLiteral("61"));
+        QCOMPARE(IssueTrackerService::pickJiraTransition(transitions, false, QStringLiteral("in_progress")), QStringLiteral("11"));
+        db.close();
     }
 
     // KB-161: a CalDAV REPORT answer is XML, and the iCalendar text inside <calendar-data> is XML-escaped.

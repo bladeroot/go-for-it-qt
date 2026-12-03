@@ -76,6 +76,7 @@ private:
     void clampSelection() { m_taskListView.clampSelection(); }
     TaskFilterProxyModel* currentProxy() const { return m_taskListView.currentProxy(); }
     bool isClosedTab() const { return m_taskListView.isClosedTab(); }
+    int currentTaskView() const { return m_taskListView.currentTaskView(); }
     int selectedRow() const { return m_taskListView.selectedRow(); }
     void setSelectedRow(int row) { m_taskListView.setSelectedRow(row); }
     int viewTab() const { return m_taskListView.viewTab(); }

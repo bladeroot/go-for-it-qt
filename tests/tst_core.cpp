@@ -3532,6 +3532,74 @@ private slots:
     // Changes committed by another process (PRAGMA data_version) are picked up now: changed tasks are updated
     // in place (no model reset, so scrolling, editing and the active task stay), new or removed tasks reload
     // the list, and the lists are reloaded only when they changed themselves.
+    // Open tasks are split over three views by status: To-Do (todo, in_progress), Waiting (review, waiting)
+    // and On Hold (blocked, paused). Tasks are addressed by (view, proxy row), so every action must reach
+    // the task shown in that view, and a task changed to a status of another view moves there.
+    void testWaitingAndOnHoldTasksHaveTheirOwnViews() {
+        const QString dbPath = m_testSandbox.filePath(QStringLiteral("task_views.db"));
+        QFile::remove(dbPath);
+        AppController ctrl(QString(), dbPath);
+        const QString listId = ctrl.listManager()->addList(QStringLiteral("Views"));
+        ctrl.selectListById(listId);
+        while (ctrl.todoProxyModel()->rowCount() > 0) QVERIFY(ctrl.removeTask(AppController::TodoView, 0));
+        for (const char* text : {"plain", "answer", "vendor", "later", "review"}) ctrl.addNewTask(QString::fromLatin1(text));
+        auto* todo = ctrl.todoProxyModel();
+        auto* waiting = ctrl.waitingProxyModel();
+        auto* onHold = ctrl.onHoldProxyModel();
+        const auto rowOf = [](TaskFilterProxyModel* proxy, const QString& text) {
+            for (int r = 0; r < proxy->rowCount(); ++r) {
+                if (proxy->data(proxy->index(r, 0), TaskStoreModel::DescriptionRole).toString() == text) return r;
+            }
+            return -1;
+        };
+        const auto texts = [](TaskFilterProxyModel* proxy) {
+            QStringList t;
+            for (int r = 0; r < proxy->rowCount(); ++r) t << proxy->data(proxy->index(r, 0), TaskStoreModel::DescriptionRole).toString();
+            t.sort();
+            return t;
+        };
+        QVERIFY(ctrl.changeTaskStatus(AppController::TodoView, rowOf(todo, QStringLiteral("answer")), QStringLiteral("waiting")));
+        QVERIFY(ctrl.changeTaskStatus(AppController::TodoView, rowOf(todo, QStringLiteral("vendor")), QStringLiteral("blocked")));
+        QVERIFY(ctrl.changeTaskStatus(AppController::TodoView, rowOf(todo, QStringLiteral("later")), QStringLiteral("paused")));
+        QVERIFY(ctrl.changeTaskStatus(AppController::TodoView, rowOf(todo, QStringLiteral("review")), QStringLiteral("review")));
+        QCOMPARE(texts(todo), QStringList{QStringLiteral("plain")});
+        QCOMPARE(texts(waiting), (QStringList{QStringLiteral("answer"), QStringLiteral("review")}));
+        QCOMPARE(texts(onHold), (QStringList{QStringLiteral("later"), QStringLiteral("vendor")}));
+        QCOMPARE(ctrl.doneProxyModel()->rowCount(), 0);
+
+        // The sub-status filter works inside a view.
+        waiting->setStatusFilter(QStringLiteral("waiting"));
+        QCOMPARE(texts(waiting), QStringList{QStringLiteral("answer")});
+        waiting->setStatusFilter(QString());
+
+        // Actions by (view, row) reach the task shown in that view.
+        const int answerRow = rowOf(waiting, QStringLiteral("answer"));
+        const qint64 answerId = waiting->data(waiting->index(answerRow, 0), TaskStoreModel::IdRole).toLongLong();
+        QCOMPARE(ctrl.getTaskIdAt(AppController::WaitingView, answerRow), answerId);
+        QCOMPARE(ctrl.findProxyRowByTaskId(AppController::WaitingView, answerId), answerRow);
+        QCOMPARE(ctrl.getTaskDetailsAt(AppController::WaitingView, answerRow).value(QStringLiteral("description")).toString(),
+                 QStringLiteral("answer"));
+        QVERIFY(ctrl.updateTaskText(AppController::WaitingView, answerRow, QStringLiteral("answer received")));
+        QVERIFY(rowOf(waiting, QStringLiteral("answer received")) >= 0);
+        QVERIFY(ctrl.addTaskComment(AppController::OnHoldView, rowOf(onHold, QStringLiteral("vendor")), QStringLiteral("asked again")));
+        QCOMPARE(ctrl.getTaskDetailsAt(AppController::OnHoldView, rowOf(onHold, QStringLiteral("vendor")))
+                     .value(QStringLiteral("comments")).toList().size(), 1);
+
+        // Back to work: the task returns to To-Do; done from On Hold goes to Done.
+        QVERIFY(ctrl.changeTaskStatus(AppController::WaitingView, rowOf(waiting, QStringLiteral("answer received")), QStringLiteral("in_progress")));
+        QCOMPARE(texts(todo), (QStringList{QStringLiteral("answer received"), QStringLiteral("plain")}));
+        QVERIFY(ctrl.toggleTaskDone(AppController::OnHoldView, rowOf(onHold, QStringLiteral("later"))));
+        QCOMPARE(texts(onHold), QStringList{QStringLiteral("vendor")});
+        QCOMPARE(texts(ctrl.doneProxyModel()), QStringList{QStringLiteral("later")});
+        QVERIFY(ctrl.removeTask(AppController::OnHoldView, 0));
+        QCOMPARE(onHold->rowCount(), 0);
+
+        // A waiting task can still be made the active (timed) task: the active row is a source row.
+        const int reviewSource = waiting->mapToSourceRow(rowOf(waiting, QStringLiteral("review")));
+        ctrl.setActiveTodoRow(reviewSource);
+        QCOMPARE(ctrl.timer()->activeTaskDescription(), QStringLiteral("review"));
+    }
+
     // The "today"/"overdue" filters were evaluated once: a task due tomorrow stayed hidden under "today" after
     // midnight, and one due today did not move to "overdue", until the filter or the list was changed by hand.
     void testDueFiltersFollowTheDateAtMidnight() {

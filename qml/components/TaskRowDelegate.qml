@@ -30,7 +30,8 @@ ItemDelegate {
     readonly property url browserUrl: app.getTaskBrowserUrl(rowDelegate.listId, rowDelegate.jiraKey, rowDelegate.description)
 
     property int totalCount: 0
-    property bool isDoneList: false
+    property int taskView: 0  // AppController.TaskView
+    readonly property bool isDoneList: taskView === 1
     property bool isSelectedActive: false
     property bool editing: false
 
@@ -46,7 +47,7 @@ ItemDelegate {
     onClicked: {
         rowDelegate.rowClicked()
         if (!rowDelegate.isDoneList && !rowDelegate.isViewed) {
-            app.markTaskViewed(rowDelegate.isDoneList, rowDelegate.index)
+            app.markTaskViewed(rowDelegate.taskView, rowDelegate.index)
         }
     }
     // Viewing details is not choosing a task: a double-click must not make it the active task
@@ -70,6 +71,8 @@ ItemDelegate {
     function statusShortLabel(st) {
         if (st === "in_progress") return qsTr("In Progress")
         if (st === "review") return qsTr("In Review")
+        if (st === "waiting") return qsTr("Waiting for Reply")
+        if (st === "blocked") return qsTr("Blocked")
         if (st === "paused") return qsTr("Paused")
         if (st === "done") return qsTr("Done")
         if (st === "canceled") return qsTr("Canceled")
@@ -79,6 +82,8 @@ ItemDelegate {
     function statusBadgeColor(st) {
         if (st === "in_progress") return "#2980b9"
         if (st === "review") return "#8e44ad"
+        if (st === "waiting") return "#2980b9"
+        if (st === "blocked") return "#c0392b"
         if (st === "paused") return "#d35400"
         if (st === "done") return "#27ae60"
         if (st === "canceled") return "#7f8c8d"
@@ -119,7 +124,7 @@ ItemDelegate {
         CheckBox {
             checked: rowDelegate.done
             onToggled: Qt.callLater(function() {
-                app.toggleTaskDone(rowDelegate.isDoneList, rowDelegate.index)
+                app.toggleTaskDone(rowDelegate.taskView, rowDelegate.index)
             })
         }
 
@@ -161,12 +166,12 @@ ItemDelegate {
 
                 Menu {
                     id: prioMenu
-                    MenuItem { text: qsTr("(A) - Highest"); onTriggered: app.changeTaskPriority(rowDelegate.isDoneList, rowDelegate.index, "A") }
-                    MenuItem { text: qsTr("(B) - High"); onTriggered: app.changeTaskPriority(rowDelegate.isDoneList, rowDelegate.index, "B") }
-                    MenuItem { text: qsTr("(C) - Medium"); onTriggered: app.changeTaskPriority(rowDelegate.isDoneList, rowDelegate.index, "C") }
-                    MenuItem { text: qsTr("(D) - Low"); onTriggered: app.changeTaskPriority(rowDelegate.isDoneList, rowDelegate.index, "D") }
-                    MenuItem { text: qsTr("(E) - Lowest"); onTriggered: app.changeTaskPriority(rowDelegate.isDoneList, rowDelegate.index, "E") }
-                    MenuItem { text: qsTr("None (Clear priority)"); onTriggered: app.changeTaskPriority(rowDelegate.isDoneList, rowDelegate.index, "none") }
+                    MenuItem { text: qsTr("(A) - Highest"); onTriggered: app.changeTaskPriority(rowDelegate.taskView, rowDelegate.index, "A") }
+                    MenuItem { text: qsTr("(B) - High"); onTriggered: app.changeTaskPriority(rowDelegate.taskView, rowDelegate.index, "B") }
+                    MenuItem { text: qsTr("(C) - Medium"); onTriggered: app.changeTaskPriority(rowDelegate.taskView, rowDelegate.index, "C") }
+                    MenuItem { text: qsTr("(D) - Low"); onTriggered: app.changeTaskPriority(rowDelegate.taskView, rowDelegate.index, "D") }
+                    MenuItem { text: qsTr("(E) - Lowest"); onTriggered: app.changeTaskPriority(rowDelegate.taskView, rowDelegate.index, "E") }
+                    MenuItem { text: qsTr("None (Clear priority)"); onTriggered: app.changeTaskPriority(rowDelegate.taskView, rowDelegate.index, "none") }
                 }
             }
         }
@@ -251,12 +256,12 @@ ItemDelegate {
             Layout.fillWidth: true
             onAccepted: {
                 rowDelegate.editing = false
-                app.updateTaskText(rowDelegate.isDoneList, rowDelegate.index, text)
+                app.updateTaskText(rowDelegate.taskView, rowDelegate.index, text)
             }
             onActiveFocusChanged: {
                 if (!activeFocus && rowDelegate.editing) {
                     rowDelegate.editing = false
-                    app.updateTaskText(rowDelegate.isDoneList, rowDelegate.index, text)
+                    app.updateTaskText(rowDelegate.taskView, rowDelegate.index, text)
                 }
             }
             Keys.onReturnPressed: function(event) {
@@ -310,28 +315,36 @@ ItemDelegate {
                 y: statusBtn.height
                 MenuItem {
                     text: qsTr("To-Do")
-                    onTriggered: Qt.callLater(function() { app.changeTaskStatus(rowDelegate.isDoneList, rowDelegate.index, "todo") })
+                    onTriggered: Qt.callLater(function() { app.changeTaskStatus(rowDelegate.taskView, rowDelegate.index, "todo") })
                 }
                 MenuItem {
                     text: qsTr("In Progress")
-                    onTriggered: Qt.callLater(function() { app.changeTaskStatus(rowDelegate.isDoneList, rowDelegate.index, "in_progress") })
+                    onTriggered: Qt.callLater(function() { app.changeTaskStatus(rowDelegate.taskView, rowDelegate.index, "in_progress") })
                 }
                 MenuItem {
                     text: qsTr("In Review")
-                    onTriggered: Qt.callLater(function() { app.changeTaskStatus(rowDelegate.isDoneList, rowDelegate.index, "review") })
+                    onTriggered: Qt.callLater(function() { app.changeTaskStatus(rowDelegate.taskView, rowDelegate.index, "review") })
+                }
+                MenuItem {
+                    text: qsTr("Waiting for Reply")
+                    onTriggered: Qt.callLater(function() { app.changeTaskStatus(rowDelegate.taskView, rowDelegate.index, "waiting") })
+                }
+                MenuItem {
+                    text: qsTr("Blocked")
+                    onTriggered: Qt.callLater(function() { app.changeTaskStatus(rowDelegate.taskView, rowDelegate.index, "blocked") })
                 }
                 MenuItem {
                     text: qsTr("Paused")
-                    onTriggered: Qt.callLater(function() { app.changeTaskStatus(rowDelegate.isDoneList, rowDelegate.index, "paused") })
+                    onTriggered: Qt.callLater(function() { app.changeTaskStatus(rowDelegate.taskView, rowDelegate.index, "paused") })
                 }
                 MenuSeparator {}
                 MenuItem {
                     text: qsTr("Done")
-                    onTriggered: Qt.callLater(function() { app.changeTaskStatus(rowDelegate.isDoneList, rowDelegate.index, "done") })
+                    onTriggered: Qt.callLater(function() { app.changeTaskStatus(rowDelegate.taskView, rowDelegate.index, "done") })
                 }
                 MenuItem {
                     text: qsTr("Canceled / Rejected")
-                    onTriggered: Qt.callLater(function() { app.changeTaskStatus(rowDelegate.isDoneList, rowDelegate.index, "canceled") })
+                    onTriggered: Qt.callLater(function() { app.changeTaskStatus(rowDelegate.taskView, rowDelegate.index, "canceled") })
                 }
             }
         }
@@ -393,7 +406,7 @@ ItemDelegate {
             ToolTip.visible: hovered
             ToolTip.text: qsTr("Delete task")
             onClicked: Qt.callLater(function() {
-                app.removeTask(rowDelegate.isDoneList, rowDelegate.index)
+                app.removeTask(rowDelegate.taskView, rowDelegate.index)
             })
         }
     }

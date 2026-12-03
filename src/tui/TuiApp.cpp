@@ -56,6 +56,12 @@ TuiApp::TuiApp(AppController* controller, QObject* parent)
     connect(m_app->doneProxyModel(), &QAbstractItemModel::rowsInserted, this, &TuiApp::render);
     connect(m_app->doneProxyModel(), &QAbstractItemModel::rowsRemoved, this, &TuiApp::render);
     connect(m_app->doneProxyModel(), &QAbstractItemModel::dataChanged, this, &TuiApp::render);
+    for (TaskFilterProxyModel* proxy : {m_app->waitingProxyModel(), m_app->onHoldProxyModel()}) {
+        connect(proxy, &QAbstractItemModel::modelReset, this, &TuiApp::render);
+        connect(proxy, &QAbstractItemModel::rowsInserted, this, &TuiApp::render);
+        connect(proxy, &QAbstractItemModel::rowsRemoved, this, &TuiApp::render);
+        connect(proxy, &QAbstractItemModel::dataChanged, this, &TuiApp::render);
+    }
 
     connect(&m_terminal, &TuiTerminal::keySequenceReceived, this, &TuiApp::handleKeySequence);
     connect(&m_terminal, &TuiTerminal::redrawRequested, this, &TuiApp::render);
@@ -193,8 +199,7 @@ void TuiApp::handleInputLineKey(const QByteArray& seq) {
     const InputKeyResult res = m_inputLine.handleKey(seq);
     if (res == InputKeyResult::Cancel) {
         if (m_mode == Mode::Search) {
-            m_app->todoProxyModel()->setFilterQuery(QString());
-            m_app->doneProxyModel()->setFilterQuery(QString());
+            m_app->setFilterQueryForAllViews(QString());
         }
         if (m_mode == Mode::EditSettingValue) {
             m_mode = Mode::Settings;
@@ -218,19 +223,18 @@ void TuiApp::handleInputLineKey(const QByteArray& seq) {
             }
         } else if (prevMode == Mode::EditTask) {
             if (!text.isEmpty() && currentProxy()->rowCount() > 0) {
-                m_app->updateTaskText(isClosedTab(), selectedRow(), text);
+                m_app->updateTaskText(currentTaskView(), selectedRow(), text);
                 m_statusMessage = tr("Updated task.");
             }
         } else if (prevMode == Mode::EditDetails) {
             if (currentProxy()->rowCount() > 0) {
                 QString restored = m_inputLine.text();
                 restored.replace(QStringLiteral(" \\n "), QStringLiteral("\n"));
-                m_app->updateTaskDetails(isClosedTab(), selectedRow(), restored.trimmed());
+                m_app->updateTaskDetails(currentTaskView(), selectedRow(), restored.trimmed());
                 m_statusMessage = tr("Updated task description.");
             }
         } else if (prevMode == Mode::Search) {
-            m_app->todoProxyModel()->setFilterQuery(text);
-            m_app->doneProxyModel()->setFilterQuery(text);
+            m_app->setFilterQueryForAllViews(text);
             clampSelection();
         } else if (prevMode == Mode::Command) {
             executeExCommand(text);
@@ -247,8 +251,7 @@ void TuiApp::handleInputLineKey(const QByteArray& seq) {
         return;
     }
     if (res == InputKeyResult::TextChanged && m_mode == Mode::Search) {
-        m_app->todoProxyModel()->setFilterQuery(m_inputLine.text());
-        m_app->doneProxyModel()->setFilterQuery(m_inputLine.text());
+        m_app->setFilterQueryForAllViews(m_inputLine.text());
         clampSelection();
     }
 }
@@ -265,11 +268,13 @@ void TuiApp::handleStatusPickerKey(const QByteArray& seq) {
     else if (seq == "4" || seq == "d") targetStatus = QStringLiteral("done");
     else if (seq == "5" || seq == "c") targetStatus = QStringLiteral("canceled");
     else if (seq == "6" || seq == "r") targetStatus = QStringLiteral("review");
+    else if (seq == "7" || seq == "w") targetStatus = QStringLiteral("waiting");
+    else if (seq == "8" || seq == "b") targetStatus = QStringLiteral("blocked");
 
     if (!targetStatus.isEmpty()) {
         m_mode = Mode::Normal;
         if (currentProxy()->rowCount() > 0) {
-            m_app->changeTaskStatus(isClosedTab(), selectedRow(), targetStatus);
+            m_app->changeTaskStatus(currentTaskView(), selectedRow(), targetStatus);
             clampSelection();
             m_statusMessage = tr("Status changed to '%1'.").arg(statusLabel(targetStatus));
         }
@@ -361,7 +366,7 @@ void TuiApp::editTaskDetailsInVim() {
 
     if (result.has_value()) {
         const QString updatedMd = *result;
-        m_app->updateTaskDetails(isClosedTab(), selectedRow(), updatedMd);
+        m_app->updateTaskDetails(currentTaskView(), selectedRow(), updatedMd);
         if (m_mode == Mode::MarkdownView) {
             openTaskMarkdownView();
         }
@@ -397,7 +402,7 @@ void TuiApp::addTaskCommentInVim() {
     if (result.has_value()) {
         const QString commentMd = result->trimmed();
         if (!commentMd.isEmpty()) {
-            if (m_app->addTaskComment(isClosedTab(), selectedRow(), commentMd)) {
+            if (m_app->addTaskComment(currentTaskView(), selectedRow(), commentMd)) {
                 if (m_mode == Mode::MarkdownView) {
                     openTaskMarkdownView();
                 }
@@ -416,7 +421,7 @@ void TuiApp::openTaskMarkdownView() {
     if (proxy->rowCount() <= 0 || selectedRow() >= proxy->rowCount()) {
         return;
     }
-    m_app->markTaskViewed(isClosedTab(), selectedRow());
+    m_app->markTaskViewed(currentTaskView(), selectedRow());
     const QModelIndex idx = proxy->index(selectedRow(), 0);
     const QString desc = proxy->data(idx, TaskStoreModel::DescriptionRole).toString();
     const QString details = proxy->data(idx, TaskStoreModel::DetailsRole).toString();
@@ -616,7 +621,7 @@ void TuiApp::render() {
         + FG_GRAY + QStringLiteral(" │ ") + FG_WHITE + activeTaskTitle + ESC_RESET + QStringLiteral("\033[K\r\n");
 
     // -------------------------------------------------------------------------
-    // Row 3: View / Status Filter Tabs (1..6)
+    // Row 3: View / Status Filter Tabs (1..7)
     // -------------------------------------------------------------------------
     out += m_taskListView.renderTabRow(cols);
 
@@ -692,7 +697,7 @@ void TuiApp::render() {
         out += m_inputLine.render(tr("Enter value: "), FG_YELLOW, isPassword);
     } else if (m_mode == Mode::StatusPicker) {
         out += FG_YELLOW + ESC_BOLD
-            + tr("Set status: [1/t] To-Do  [2/i] In Progress  [3/p] Paused  [4/d] Done  [5/c] Canceled  [6/r] In Review  [Esc] Cancel")
+            + truncateVisible(tr("Status: 1/t To-Do  2/i In Progress  6/r In Review  7/w Waiting  8/b Blocked  3/p Paused  4/d Done  5/c Canceled  Esc"), cols - 1)
             + ESC_RESET + QStringLiteral("\033[K");
     } else {
         out += FG_GRAY + truncateVisible(sanitizeTerminalText(m_statusMessage), cols - 1) + ESC_RESET + QStringLiteral("\033[K");

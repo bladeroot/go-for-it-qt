@@ -186,6 +186,8 @@ QString sanitizeTerminalText(const QString& input, bool allowNewlines) {
 QString statusLabel(const QString& status) {
     if (status == QStringLiteral("in_progress")) return QCoreApplication::translate("TuiApp", "In Progress");
     if (status == QStringLiteral("review")) return QCoreApplication::translate("TuiApp", "In Review");
+    if (status == QStringLiteral("waiting")) return QCoreApplication::translate("TuiApp", "Waiting for Reply");
+    if (status == QStringLiteral("blocked")) return QCoreApplication::translate("TuiApp", "Blocked");
     if (status == QStringLiteral("paused")) return QCoreApplication::translate("TuiApp", "Paused");
     if (status == QStringLiteral("done")) return QCoreApplication::translate("TuiApp", "Done");
     if (status == QStringLiteral("canceled")) return QCoreApplication::translate("TuiApp", "Canceled / Rejected");

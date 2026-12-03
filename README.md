@@ -27,7 +27,7 @@ Sync tasks, fetch rich descriptions and comments, and automatically log Pomodoro
 - **Multi-Account & Multi-List Views**: Aggregate tasks from multiple accounts and providers in single unified views.
 
 ### 🎛️ Per-Integration Status & Priority Mapping
-- **5-State Local Workflow**: `To-Do`, `In Progress`, `Paused`, `Done`, and `Canceled / Rejected`.
+- **Local Workflow**: `To-Do`, `In Progress`, `In Review`, `Waiting for Reply`, `Blocked`, `Paused`, `Done`, and `Canceled / Rejected`. Open tasks are split over three tabs: **To-Do** (To-Do, In Progress), **Waiting** (In Review, Waiting for Reply) and **On Hold** (Blocked, Paused).
 - **Custom Mapping Rules**: Each provider has its own customizable status and priority mapping tables stored in SQLite.
 - **ANSI Color Coding in TUI**:
   - `(A)`: **Bold Red** (Critical / High)
@@ -90,10 +90,10 @@ Run `go-for-it-tui` or `go-for-it-qt --tui`:
 | `gg` / `G` | Normal | Jump to top / bottom of task list |
 | `Ctrl+d` / `Ctrl+u` | Normal | Scroll half-page down / up |
 | `J` / `K` (`Shift+j/k`) | Normal | Move selected task down / up in order |
-| `h` / `l` or `gt` / `gT` | Normal | Switch workflow tab (All, To-Do, In Progress, Paused, Done, Canceled) |
+| `h` / `l` / `1`..`7` or `gt` / `gT` | Normal | Switch workflow tab (Active, To-Do, In Progress, Waiting, On Hold, Done, Canceled) |
 | `1` .. `6` | Normal | Direct jump to tab 1 through 6 |
 | `Space` or `x` | Normal | Toggle task status between Done and To-Do |
-| `s` | Normal | Open 5-state status picker |
+| `s` | Normal | Open the status picker (`1`/`t` To-Do, `2`/`i` In Progress, `3`/`p` Paused, `4`/`d` Done, `5`/`c` Canceled, `6`/`r` In Review, `7`/`w` Waiting for Reply, `8`/`b` Blocked) |
 | `P` | Normal | Cycle task priority `(A)` -> `(B)` -> `(C)` -> `(D)` -> `(E)` -> None |
 | `Enter` | Normal | Select task as active Pomodoro task |
 | `t` | Normal | Start / Pause Pomodoro timer |

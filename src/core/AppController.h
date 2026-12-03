@@ -29,6 +29,8 @@ class AppController : public QObject {
     Q_PROPERTY(gofi::IssueTrackerService* issueTracker READ issueTracker CONSTANT)
     Q_PROPERTY(gofi::TaskFilterProxyModel* todoProxyModel READ todoProxyModel CONSTANT)
     Q_PROPERTY(gofi::TaskFilterProxyModel* doneProxyModel READ doneProxyModel CONSTANT)
+    Q_PROPERTY(gofi::TaskFilterProxyModel* waitingProxyModel READ waitingProxyModel CONSTANT)
+    Q_PROPERTY(gofi::TaskFilterProxyModel* onHoldProxyModel READ onHoldProxyModel CONSTANT)
     Q_PROPERTY(gofi::AnalyticsService* analytics READ analytics CONSTANT)
     Q_PROPERTY(gofi::AmbientSoundService* ambient READ ambient CONSTANT)
     Q_PROPERTY(gofi::SystemHookService* systemHooks READ systemHooks CONSTANT)
@@ -56,6 +58,12 @@ class AppController : public QObject {
     Q_PROPERTY(bool isDatabaseReady READ isDatabaseReady CONSTANT)
 
 public:
+    // The task views that address tasks by (view, proxy row). To-Do, Waiting and On Hold show the open
+    // tasks (one source model) split by TxtTask::statusGroup(); Done shows the closed ones. TodoView and
+    // DoneView equal false and true, the former `fromDoneList` argument.
+    enum TaskView { TodoView = 0, DoneView = 1, WaitingView = 2, OnHoldView = 3 };
+    Q_ENUM(TaskView)
+
     explicit AppController(const QString& logFilePath = {},
                            const QString& customDbPath = {},
                            QObject* parent = nullptr);
@@ -71,6 +79,14 @@ public:
     [[nodiscard]] IssueTrackerService* issueTracker() noexcept { return &m_issueTracker; }
     [[nodiscard]] TaskFilterProxyModel* todoProxyModel() noexcept { return &m_todoProxy; }
     [[nodiscard]] TaskFilterProxyModel* doneProxyModel() noexcept { return &m_doneProxy; }
+    [[nodiscard]] TaskFilterProxyModel* waitingProxyModel() noexcept { return &m_waitingProxy; }
+    [[nodiscard]] TaskFilterProxyModel* onHoldProxyModel() noexcept { return &m_onHoldProxy; }
+    [[nodiscard]] TaskFilterProxyModel& proxyFor(int view);
+    [[nodiscard]] const TaskFilterProxyModel& proxyFor(int view) const;
+    // The TUI search applies to every view.
+    void setFilterQueryForAllViews(const QString& query);
+    // The TUI :today / :overdue / :week filters apply to the three views of open tasks.
+    void setDueFilterForOpenViews(const QString& filter);
     [[nodiscard]] AnalyticsService* analytics() noexcept { return &m_analytics; }
     [[nodiscard]] AmbientSoundService* ambient() noexcept { return &m_ambient; }
     [[nodiscard]] SystemHookService* systemHooks() noexcept { return &m_systemHooks; }
@@ -106,24 +122,24 @@ public:
     Q_INVOKABLE void syncCurrentList();
     Q_INVOKABLE void syncAllRemoteLists();
     Q_INVOKABLE void addNewTask(const QString& simpleText);
-    Q_INVOKABLE bool toggleTaskDone(bool fromDoneList, int proxyRow);
-    Q_INVOKABLE bool changeTaskStatus(bool fromDoneList, int proxyRow, const QString& newStatus);
-    Q_INVOKABLE bool changeTaskPriority(bool fromDoneList, int proxyRow, const QString& priorityLetter);
-    Q_INVOKABLE bool updateTaskText(bool fromDoneList, int proxyRow, const QString& simpleText);
+    Q_INVOKABLE bool toggleTaskDone(int view, int proxyRow);
+    Q_INVOKABLE bool changeTaskStatus(int view, int proxyRow, const QString& newStatus);
+    Q_INVOKABLE bool changeTaskPriority(int view, int proxyRow, const QString& priorityLetter);
+    Q_INVOKABLE bool updateTaskText(int view, int proxyRow, const QString& simpleText);
     // Returns true if local SQLite persistence succeeded. Remote issue tracker sync is dispatched asynchronously.
-    Q_INVOKABLE bool updateTaskDetails(bool fromDoneList, int proxyRow, const QString& details);
-    Q_INVOKABLE qint64 getTaskIdAt(bool fromDoneList, int proxyRow) const;
-    Q_INVOKABLE int findProxyRowByTaskId(bool fromDoneList, qint64 taskId) const;
-    Q_INVOKABLE QVariantMap getTaskDetailsAt(bool fromDoneList, int proxyRow) const;
+    Q_INVOKABLE bool updateTaskDetails(int view, int proxyRow, const QString& details);
+    Q_INVOKABLE qint64 getTaskIdAt(int view, int proxyRow) const;
+    Q_INVOKABLE int findProxyRowByTaskId(int view, qint64 taskId) const;
+    Q_INVOKABLE QVariantMap getTaskDetailsAt(int view, int proxyRow) const;
     Q_INVOKABLE QVariantMap getActiveTaskDetails();
     Q_INVOKABLE bool updateTaskDetailsById(qint64 taskId, const QString& details);
     Q_INVOKABLE bool addTaskCommentById(qint64 taskId, const QString& commentText);
     Q_INVOKABLE bool changeTaskPriorityById(qint64 taskId, const QString& priorityLetter);
     // Returns true if local SQLite persistence succeeded. Remote issue tracker sync is dispatched asynchronously.
-    Q_INVOKABLE bool addTaskComment(bool fromDoneList, int proxyRow, const QString& commentText);
-    Q_INVOKABLE bool markTaskViewed(bool fromDoneList, int proxyRow);
-    Q_INVOKABLE bool removeTask(bool fromDoneList, int proxyRow);
-    Q_INVOKABLE void moveTaskRow(bool fromDoneList, int fromProxyRow, int toProxyRow);
+    Q_INVOKABLE bool addTaskComment(int view, int proxyRow, const QString& commentText);
+    Q_INVOKABLE bool markTaskViewed(int view, int proxyRow);
+    Q_INVOKABLE bool removeTask(int view, int proxyRow);
+    Q_INVOKABLE void moveTaskRow(int view, int fromProxyRow, int toProxyRow);
     Q_INVOKABLE void moveActiveTaskByOffset(int delta);
     Q_INVOKABLE void switchToNextTask();
     Q_INVOKABLE void switchToPreviousTask();
@@ -142,8 +158,8 @@ public:
     Q_INVOKABLE QString backupImportedMessage() const;
     Q_INVOKABLE QString readMarkdownFile(const QString& filePath) const;
     Q_INVOKABLE QUrl getTaskBrowserUrl(const QString& listId, const QString& jiraKey, const QString& description) const;
-    Q_INVOKABLE QUrl taskBrowserUrl(bool fromDoneList, int proxyRow) const;
-    Q_INVOKABLE void openTaskInBrowser(bool fromDoneList, int proxyRow);
+    Q_INVOKABLE QUrl taskBrowserUrl(int view, int proxyRow) const;
+    Q_INVOKABLE void openTaskInBrowser(int view, int proxyRow);
     Q_INVOKABLE void openUrlExternally(const QUrl& url);
     Q_INVOKABLE void setMiniPlayerVisible(bool visible);
     Q_INVOKABLE void configureMiniPlayerWindow(QObject* windowObject, bool alwaysOnTop);
@@ -218,6 +234,8 @@ private:
     TaskManager m_taskManager;
     TaskFilterProxyModel m_todoProxy;
     TaskFilterProxyModel m_doneProxy;
+    TaskFilterProxyModel m_waitingProxy;
+    TaskFilterProxyModel m_onHoldProxy;
     ActivityLog m_activityLog;
     AnalyticsService m_analytics;
     AmbientSoundService m_ambient;

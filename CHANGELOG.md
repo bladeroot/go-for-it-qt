@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Two new tabs between the timer and Done: **Waiting** (tasks in review and the new status "Waiting for Reply") and **On Hold** (the new status "Blocked" and "Paused"). Such tasks leave the To-Do list; each tab has its own status filter, the timer can still run on them, and the tab labels show how many tasks they hold. Tracker statuses such as "Waiting for Info", "Feedback" or "Pending" map to Waiting for Reply, "Blocked" or "On Hold" to Blocked. When the six tab names do not fit the window, the tab bar shows icons.
+- TUI: tabs 4 Waiting and 5 On Hold (Done and Canceled move to 6 and 7, tab 1 shows the active tasks); the status picker sets Waiting for Reply with 7 or w and Blocked with 8 or b; on an 80-column terminal the tab row uses short names.
+
+### Changed
+- "On Hold" tracker statuses now map to Blocked instead of Paused, and "Waiting for review" to In Review. Lists with an explicit status mapping keep it.
+
 ---
 
 ## [2.0.9] - 2026-12-03

@@ -100,6 +100,9 @@ public:
     void setStatus(const QString& status);
     [[nodiscard]] static QString normalizeStatus(const QString& status);
     [[nodiscard]] static bool isClosedStatus(const QString& status);
+    // Which task view a status belongs to: "active" (todo, in_progress and unknown statuses), "waiting"
+    // (review, waiting: waits for someone else), "on_hold" (blocked, paused) or "closed" (done, canceled).
+    [[nodiscard]] static QString statusGroup(const QString& status);
 
     [[nodiscard]] quint8 priority() const noexcept { return m_priority; }
     void setPriority(quint8 prio) noexcept { m_priority = prio; }
