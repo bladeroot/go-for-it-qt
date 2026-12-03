@@ -20,6 +20,7 @@ struct ActivityRecord {
     quint32 runtimeSeconds = 0;
     QDateTime stopTimeUtc;
     bool worklogSynced = false;
+    bool worklogPending = false;  // posted, not confirmed by the tracker yet (or the post failed)
     bool isPomodoroCompleted = false;
 };
 
@@ -39,6 +40,9 @@ public:
                              bool worklogSynced = false,
                              bool isPomodoroCompleted = false);
     bool markActivityWorklogSynced(qint64 logId);
+    // worklog_synced: 0 = not posted, 1 = confirmed, 2 = pending (posted, no confirmation yet).
+    bool markActivityWorklogPending(qint64 logId);
+    [[nodiscard]] QVector<ActivityRecord> loadPendingWorklogs(const QString& listId, const QDateTime& sinceUtc) const;
     [[nodiscard]] QVector<ActivityRecord> loadActivityLogs(const QDateTime& startUtc = {},
                                                            const QDateTime& endUtc = {},
                                                            const QString& listId = {}) const;

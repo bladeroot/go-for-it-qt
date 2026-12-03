@@ -3483,6 +3483,76 @@ private slots:
                                                + missing.join(QStringLiteral(" | "))));
     }
 
+    // A worklog that could not be posted (offline, server error) was never sent again: activity_log kept
+    // worklog_synced = 0 like sessions that were never meant to be posted. Now a posted session is marked
+    // pending until the tracker confirms it, and after a successful sync of its list the pending sessions of
+    // the last 14 days are posted again, each at most once per run.
+    void testFailedWorklogsAreRetriedAfterSync() {
+        const QString dbPath = m_testSandbox.filePath(QStringLiteral("worklog_retry.db"));
+        QFile::remove(dbPath);
+        AppController ctrl(QString(), dbPath);
+        auto& db = DatabaseManager::instance();
+        TodoListEntry entry;
+        entry.id = QStringLiteral("wl_jira");
+        entry.name = QStringLiteral("WL Jira");
+        entry.provider = QStringLiteral("Jira");
+        entry.jiraUrl = QStringLiteral("https://example.invalid");
+        entry.apiToken = QStringLiteral("token");
+        entry.autoWorklog = true;
+        QString savedId = ctrl.listManager()->saveListConfig(QVariantMap{
+            {QStringLiteral("name"), entry.name}, {QStringLiteral("provider"), entry.provider},
+            {QStringLiteral("jiraUrl"), entry.jiraUrl}, {QStringLiteral("apiToken"), entry.apiToken},
+            {QStringLiteral("autoWorklog"), true}});
+        QVERIFY(!savedId.isEmpty());
+        QVERIFY(db.upsertRemoteIssueTask(savedId, QStringLiteral("WL-1"), QStringLiteral("WL-1 Work"), QStringLiteral("todo"),
+                                         TxtTask::NoPriority, 0, QString(), {}, nullptr, nullptr));
+        ctrl.selectListById(savedId);
+        ctrl.setActiveTodoRow(0);
+        QCOMPARE(ctrl.timer()->activeTaskId() >= 0, true);
+
+        QSignalSpy requested(ctrl.issueTracker(), &IssueTrackerService::worklogPostRequested);
+        // A finished session is posted and stays pending until the tracker confirms it.
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        emit ctrl.timer()->timerStopped(now.addSecs(-120), 120);
+        QCOMPARE(requested.size(), 1);
+        const qint64 sessionId = requested.takeFirst().at(1).toLongLong();
+        const auto pendingOf = [&](qint64 id) {
+            for (const auto& r : db.loadActivityLogs()) if (r.id == id) return r.worklogPending;
+            return false;
+        };
+        QVERIFY(pendingOf(sessionId));
+
+        const qint64 old = db.insertActivityLog(savedId, entry.name, -1, QStringLiteral("WL-1"), QStringLiteral("old"),
+                                                now.addDays(-20), 300, now.addDays(-20).addSecs(300));
+        const qint64 recent = db.insertActivityLog(savedId, entry.name, -1, QStringLiteral("WL-1"), QStringLiteral("recent"),
+                                                   now.addDays(-1), 300, now.addDays(-1).addSecs(300));
+        const qint64 neverPosted = db.insertActivityLog(savedId, entry.name, -1, QStringLiteral("WL-1"), QStringLiteral("off"),
+                                                        now.addDays(-1), 300, now.addDays(-1).addSecs(300));
+        const qint64 synced = db.insertActivityLog(savedId, entry.name, -1, QStringLiteral("WL-1"), QStringLiteral("done"),
+                                                   now.addDays(-1), 300, now.addDays(-1).addSecs(300), true);
+        QVERIFY(old > 0 && recent > 0 && neverPosted > 0 && synced > 0);
+        QVERIFY(db.markActivityWorklogPending(old));
+        QVERIFY(db.markActivityWorklogPending(recent));
+        QVERIFY(!db.markActivityWorklogPending(synced));  // a confirmed worklog never becomes pending again
+
+        emit ctrl.issueTracker()->listIssuesSynced(savedId, 1);
+        QStringList retried;
+        for (const auto& args : std::as_const(requested)) retried << args.at(1).toString();
+        // The session posted a moment ago is still in flight and is not posted twice.
+        QCOMPARE(retried, QStringList{QString::number(recent)});
+
+        requested.clear();
+        emit ctrl.issueTracker()->listIssuesSynced(savedId, 1);
+        QCOMPARE(requested.size(), 0);  // once per run
+
+        QVERIFY(db.markActivityWorklogSynced(recent));
+        QVERIFY(!pendingOf(recent));
+        for (const auto& r : db.loadActivityLogs()) {
+            if (r.id == recent) QVERIFY(r.worklogSynced);
+            if (r.id == old) QVERIFY(!r.worklogSynced);  // pending is not synced
+        }
+    }
+
     // Every user-visible source string (tr / qsTr / QCoreApplication::translate literal in src/ and qml/)
     // must be a key in all five dictionaries: a missing key shows English in the middle of a translated
     // UI, and nothing else notices it (strings used to be listed here by hand, which missed some).

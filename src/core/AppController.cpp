@@ -101,6 +101,7 @@ AppController::AppController(const QString& logFilePath, const QString& customDb
     });
 
     connect(&m_issueTracker, &IssueTrackerService::listIssuesSynced, this, [this](const QString& listId, int) {
+        retryPendingWorklogs(listId);  // the tracker is reachable again
         if (m_currentListId == listId) {
             m_taskManager.refresh();
             if (m_activeTodoRow < 0 && m_taskManager.todoModel()->rowCount() > 0) {
@@ -1116,8 +1117,28 @@ void AppController::onTimerStopped(const QDateTime& startTimeUtc, uint runtimeSe
         const TodoListEntry listEntry = m_listManager.entry(listIdx);
         if (listEntry.provider != QStringLiteral("SQLite") && listEntry.provider != QStringLiteral("Todo.txt")
             && listEntry.autoWorklog) {
+            // Pending until the tracker confirms it, so a failed post is sent again after a later sync.
+            DatabaseManager::instance().markActivityWorklogPending(logId);
+            m_retriedWorklogIds.insert(logId);  // in flight now: a sync finishing meanwhile must not post it again
             m_issueTracker.postWorklog(listEntry, activeTaskId, logId, jiraKey, startTimeUtc, runtimeSeconds);
         }
+    }
+}
+
+void AppController::retryPendingWorklogs(const QString& listId) {
+    const int idx = m_listManager.indexOfId(listId);
+    if (idx < 0) return;
+    const TodoListEntry entry = m_listManager.entry(idx);
+    if (entry.provider == QStringLiteral("SQLite") || entry.provider == QStringLiteral("Todo.txt") || !entry.autoWorklog) {
+        return;
+    }
+    // Recent sessions only, each once per run: a tracker that keeps rejecting a worklog (deleted issue,
+    // no permission) must not get it on every sync, and old sessions are not posted out of the blue.
+    const QDateTime since = QDateTime::currentDateTimeUtc().addDays(-14);
+    for (const ActivityRecord& r : DatabaseManager::instance().loadPendingWorklogs(listId, since)) {
+        if (m_retriedWorklogIds.contains(r.id)) continue;
+        m_retriedWorklogIds.insert(r.id);
+        m_issueTracker.postWorklog(entry, r.taskId, r.id, r.jiraKey, r.startTimeUtc, r.runtimeSeconds);
     }
 }
 

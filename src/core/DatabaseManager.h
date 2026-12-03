@@ -106,6 +106,9 @@ public:
                              bool worklogSynced = false,
                              bool isPomodoroCompleted = false);
     bool markActivityWorklogSynced(qint64 logId);
+    // worklog_synced: 0 = not posted, 1 = confirmed, 2 = pending (posted, no confirmation yet).
+    bool markActivityWorklogPending(qint64 logId);
+    [[nodiscard]] QVector<ActivityRecord> loadPendingWorklogs(const QString& listId, const QDateTime& sinceUtc) const;
     [[nodiscard]] QVector<ActivityRecord> loadActivityLogs(const QDateTime& startUtc = {},
                                                            const QDateTime& endUtc = {},
                                                            const QString& listId = {}) const;

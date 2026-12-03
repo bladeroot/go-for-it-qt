@@ -62,6 +62,24 @@ bool ActivityRepository::markActivityWorklogSynced(qint64 logId) {
     return q.exec() && q.numRowsAffected() > 0;
 }
 
+bool ActivityRepository::markActivityWorklogPending(qint64 logId) {
+    if (logId < 0) return false;
+    QSqlQuery q(db());
+    q.prepare(QStringLiteral("UPDATE activity_log SET worklog_synced = 2 WHERE id = :id AND worklog_synced = 0"));
+    q.bindValue(QStringLiteral(":id"), logId);
+    return q.exec() && q.numRowsAffected() > 0;
+}
+
+QVector<ActivityRecord> ActivityRepository::loadPendingWorklogs(const QString& listId, const QDateTime& sinceUtc) const {
+    QVector<ActivityRecord> pending;
+    for (ActivityRecord& r : loadActivityLogs(sinceUtc, {}, listId)) {
+        if (r.worklogPending && !r.jiraKey.isEmpty() && r.runtimeSeconds > 0) {
+            pending.append(std::move(r));
+        }
+    }
+    return pending;
+}
+
 QVector<ActivityRecord> ActivityRepository::loadActivityLogs(const QDateTime& startUtc,
                                                              const QDateTime& endUtc,
                                                              const QString& listId) const
@@ -133,7 +151,8 @@ QVector<ActivityRecord> ActivityRepository::loadActivityLogs(const QDateTime& st
         r.startTimeUtc = QDateTime::fromSecsSinceEpoch(q.value(6).toLongLong(), QTimeZone::UTC);
         r.runtimeSeconds = q.value(7).toUInt();
         r.stopTimeUtc = QDateTime::fromSecsSinceEpoch(q.value(8).toLongLong(), QTimeZone::UTC);
-        r.worklogSynced = q.value(9).toInt() != 0;
+        r.worklogSynced = q.value(9).toInt() == 1;
+        r.worklogPending = q.value(9).toInt() == 2;
         r.isPomodoroCompleted = q.value(10).toInt() != 0;
         records.append(std::move(r));
     }

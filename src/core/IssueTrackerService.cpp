@@ -379,10 +379,11 @@ void IssueTrackerService::postWorklog(const TodoListEntry& listEntry,
                                       bool forceBearerAuth)
 {
     Q_UNUSED(taskId)
-    if (QStandardPaths::isTestModeEnabled()) return;
     if (!listEntry.autoWorklog || issueKey.isEmpty() || runtimeSeconds == 0) {
         return;
     }
+    emit worklogPostRequested(listEntry.id, activityLogId);
+    if (QStandardPaths::isTestModeEnabled()) return;
     const QString baseUrl = normalizeBaseUrl(listEntry.jiraUrl);
     if (baseUrl.isEmpty()) {
         return;

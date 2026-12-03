@@ -184,6 +184,7 @@ signals:
 private slots:
     void onTimerStopped(const QDateTime& startTimeUtc, uint runtimeSeconds);
     void onActiveTaskTimeUpdated(uint totalSeconds);
+    void retryPendingWorklogs(const QString& listId);
     void onTodoListCountChanged();
 
 private:
@@ -214,6 +215,7 @@ private:
     DesktopIntegration m_desktopIntegration;
     QTimer m_autoSyncTimer;
     QTimer m_dueReminderTimer;
+    QSet<qint64> m_retriedWorklogIds;  // activity_log ids posted (or retried) during this run
     QSet<QString> m_notifiedDueReminders;  // "<task id>|<due date>|<kind>" reminded on m_dueRemindersDay
     QDate m_dueRemindersDay;
 

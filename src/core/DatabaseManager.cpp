@@ -346,6 +346,14 @@ bool DatabaseManager::markActivityWorklogSynced(qint64 logId) {
     return m_activityRepo.markActivityWorklogSynced(logId);
 }
 
+bool DatabaseManager::markActivityWorklogPending(qint64 logId) {
+    return m_activityRepo.markActivityWorklogPending(logId);
+}
+
+QVector<ActivityRecord> DatabaseManager::loadPendingWorklogs(const QString& listId, const QDateTime& sinceUtc) const {
+    return m_activityRepo.loadPendingWorklogs(listId, sinceUtc);
+}
+
 QVector<ActivityRecord> DatabaseManager::loadActivityLogs(const QDateTime& startUtc,
                                                          const QDateTime& endUtc,
                                                          const QString& listId) const

@@ -136,6 +136,8 @@ signals:
     void trackerChangesDetected(const QString& listName, const QStringList& newIssues, const QStringList& statusChanges);
     void syncFailed(const QString& listId, const QString& error);
     void worklogPosted(const QString& issueKey, quint32 loggedSeconds);
+    // A worklog is about to be posted for this activity_log record (also emitted in test mode).
+    void worklogPostRequested(const QString& listId, qint64 activityLogId);
     void remoteStatusesLoaded(const QVariantList& statuses);
     void remoteStatusesError(const QString& error);
     void remotePrioritiesLoaded(const QVariantList& priorities);
