@@ -51,8 +51,8 @@ QVariant TaskStoreModel::data(const QModelIndex& index, int role) const {
         return t.creationDate().toString(Qt::ISODate);
     case CompletionDateRole:
         return t.completionDate().toString(Qt::ISODate);
-    case JiraKeyRole:
-        return t.jiraKey();
+    case RemoteKeyRole:
+        return t.remoteKey();
     case DetailsRole:
         return t.details();
     case CommentsRole:
@@ -232,7 +232,7 @@ QHash<int, QByteArray> TaskStoreModel::roleNames() const {
         {RichTextRole, "richText"},
         {CreationDateRole, "creationDate"},
         {CompletionDateRole, "completionDate"},
-        {JiraKeyRole, "jiraKey"},
+        {RemoteKeyRole, "remoteKey"},
         {DetailsRole, "details"},
         {CommentsRole, "comments"},
         {LinksRole, "links"},
@@ -282,7 +282,7 @@ static bool sameTaskContent(const TxtTask& a, const TxtTask& b) {
     return a.id() == b.id() && a.description() == b.description() && a.status() == b.status()
         && a.isDone() == b.isDone() && a.priority() == b.priority() && a.timerValue() == b.timerValue()
         && a.duration() == b.duration() && a.details() == b.details() && a.comments() == b.comments()
-        && a.isViewed() == b.isViewed() && a.jiraKey() == b.jiraKey() && a.listName() == b.listName()
+        && a.isViewed() == b.isViewed() && a.remoteKey() == b.remoteKey() && a.listName() == b.listName()
         && a.links() == b.links();
 }
 

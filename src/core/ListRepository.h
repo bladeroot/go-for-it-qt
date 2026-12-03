@@ -22,9 +22,9 @@ struct TodoListEntry {
     bool addCreationDates = true;
     int reminderTime = -1;
     Schedule customSchedule;
-    QString jiraUrl;
-    QString jiraUser;
-    QString jiraJql;
+    QString serverUrl;
+    QString serverUser;
+    QString remoteQuery;
     QString apiToken;
     bool autoWorklog = true;
     bool syncStatusToRemote = false;

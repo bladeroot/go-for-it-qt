@@ -818,7 +818,9 @@ private slots:
             QCOMPARE(DatabaseSchema::userVersion(db), DatabaseSchema::CurrentSchemaVersion);
             QVERIFY2(q.exec(QStringLiteral("SELECT api_token, onboarding_completed, sync_status_to_remote FROM lists;")),
                      qPrintable(q.lastError().text()));
-            QVERIFY2(q.exec(QStringLiteral("SELECT status, details, comments_json, is_viewed, links_json FROM tasks WHERE done = 1;")),
+            QVERIFY2(q.exec(QStringLiteral("SELECT remote_key, server_url, server_user, remote_query FROM tasks, lists;")),
+                     qPrintable(q.lastError().text()));
+            QVERIFY2(q.exec(QStringLiteral("SELECT status, details, comments_json, is_viewed, links_json, worklog_synced_seconds FROM tasks WHERE done = 1;")),
                      qPrintable(q.lastError().text()));
             QVERIFY(q.next());
             QCOMPARE(q.value(0).toString(), QStringLiteral("done"));
@@ -835,8 +837,65 @@ private slots:
         QFile::remove(testDb);
     }
 
+    // Version 8 renames the columns named after Jira (from when it was the only tracker). A version-7
+    // database keeps its data under the new names, its old unique index is replaced, and the
+    // pre-migration index repair still works on the old column names.
+    void testSchemaVersion8RenamesJiraColumnsKeepingData() {
+        const QString testDb = m_testSandbox.filePath(QStringLiteral("schema_v7.db"));
+        QFile::remove(testDb);
+        const QString conn = QStringLiteral("schema_v7_conn");
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), conn);
+            db.setDatabaseName(testDb);
+            QVERIFY(db.open());
+            QVERIFY(DatabaseSchema::createSchema(db));  // current schema, then turned back into version 7
+            QSqlQuery q(db);
+            for (const char* sql : {
+                     "DROP INDEX idx_tasks_list_remote_key",
+                     "ALTER TABLE tasks RENAME COLUMN remote_key TO jira_key",
+                     "ALTER TABLE tasks RENAME COLUMN worklog_synced_seconds TO jira_synced_seconds",
+                     "ALTER TABLE activity_log RENAME COLUMN remote_key TO jira_key",
+                     "ALTER TABLE remote_outbox RENAME COLUMN remote_key TO jira_key",
+                     "ALTER TABLE lists RENAME COLUMN server_url TO jira_url",
+                     "ALTER TABLE lists RENAME COLUMN server_user TO jira_user",
+                     "ALTER TABLE lists RENAME COLUMN remote_query TO jira_jql",
+                     "CREATE UNIQUE INDEX idx_tasks_list_jira_key ON tasks(list_id, jira_key) WHERE jira_key != ''",
+                     "INSERT INTO lists (id, name, provider, jira_url, jira_user, jira_jql) VALUES ('l1', 'Work', 'Jira', 'https://jira.example.invalid', 'me', 'project = X')",
+                     "INSERT INTO tasks (list_id, description, jira_key, jira_synced_seconds, timer_seconds) VALUES ('l1', 'Task', 'X-1', 600, 900)",
+                     "INSERT INTO activity_log (list_id, list_name, jira_key, task_description, start_time_utc, runtime_seconds, stop_time_utc) VALUES ('l1', 'Work', 'X-1', 'Task', '2026-12-01T10:00:00Z', 900, '2026-12-01T10:15:00Z')",
+                     "INSERT INTO remote_outbox (list_id, jira_key, kind, payload) VALUES ('l1', 'X-1', 'comment', 'hi')"}) {
+                QVERIFY2(q.exec(QString::fromLatin1(sql)), qPrintable(QString::fromLatin1(sql) + QLatin1Char(' ') + q.lastError().text()));
+            }
+            QVERIFY(DatabaseSchema::setUserVersion(db, 7));
+
+            QVERIFY(DatabaseSchema::createSchema(db));
+            QCOMPARE(DatabaseSchema::userVersion(db), 8);
+            QVERIFY2(q.exec(QStringLiteral("SELECT t.remote_key, t.worklog_synced_seconds, t.timer_seconds, l.server_url, l.server_user, l.remote_query "
+                                           "FROM tasks t JOIN lists l ON l.id = t.list_id")), qPrintable(q.lastError().text()));
+            QVERIFY(q.next());
+            QCOMPARE(q.value(0).toString(), QStringLiteral("X-1"));
+            QCOMPARE(q.value(1).toInt(), 600);
+            QCOMPARE(q.value(2).toInt(), 900);
+            QCOMPARE(q.value(3).toString(), QStringLiteral("https://jira.example.invalid"));
+            QCOMPARE(q.value(4).toString(), QStringLiteral("me"));
+            QCOMPARE(q.value(5).toString(), QStringLiteral("project = X"));
+            QVERIFY2(q.exec(QStringLiteral("SELECT remote_key FROM activity_log")) && q.next(), qPrintable(q.lastError().text()));
+            QCOMPARE(q.value(0).toString(), QStringLiteral("X-1"));
+            QVERIFY2(q.exec(QStringLiteral("SELECT remote_key FROM remote_outbox")) && q.next(), qPrintable(q.lastError().text()));
+            QCOMPARE(q.value(0).toString(), QStringLiteral("X-1"));
+            QVERIFY(q.exec(QStringLiteral("SELECT name FROM sqlite_master WHERE type='index' AND name LIKE 'idx_tasks_list_%_key'")));
+            QStringList indexes;
+            while (q.next()) indexes << q.value(0).toString();
+            QCOMPARE(indexes, QStringList{QStringLiteral("idx_tasks_list_remote_key")});
+            QVERIFY(!q.exec(QStringLiteral("INSERT INTO tasks (list_id, description, remote_key) VALUES ('l1', 'Duplicate', 'X-1')")));
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(conn);
+        QFile::remove(testDb);
+    }
+
     // createSchema() ran ensureUniqueJiraIndex() before reading user_version, so opening a database
-    // written by a newer build merged and DELETED duplicate jira_key rows and created an index in it,
+    // written by a newer build merged and DELETED duplicate remote_key rows and created an index in it,
     // although the newer-version branch promises to leave such a database alone.
     void testDatabaseSchemaLeavesNewerVersionDatabaseUntouched() {
         const QString testDb = m_testSandbox.filePath(QStringLiteral("schema_newer_version.db"));
@@ -963,14 +1022,14 @@ private slots:
             QVERIFY(q.exec(QStringLiteral("SELECT status, details, comments_json, is_viewed FROM tasks;")));
 
             // Verify deduplication
-            QVERIFY(q.exec(QStringLiteral("SELECT count(*), timer_seconds, duration_seconds FROM tasks WHERE jira_key = 'KEY-1';")));
+            QVERIFY(q.exec(QStringLiteral("SELECT count(*), timer_seconds, duration_seconds FROM tasks WHERE remote_key = 'KEY-1';")));
             QVERIFY(q.next());
             QCOMPARE(q.value(0).toInt(), 1); // Only 1 task remains
             QCOMPARE(q.value(1).toInt(), 25); // 10 + 15 = 25
             QCOMPARE(q.value(2).toInt(), 25); // max(20, 25) = 25
 
-            // Verify unique index was created and prevents duplicate jira_key in same list
-            QVERIFY(!q.exec(QStringLiteral("INSERT INTO tasks (list_id, description, jira_key) VALUES ('l1', 'Task 1c', 'KEY-1');")));
+            // Verify unique index was created and prevents duplicate remote_key in same list
+            QVERIFY(!q.exec(QStringLiteral("INSERT INTO tasks (list_id, description, remote_key) VALUES ('l1', 'Task 1c', 'KEY-1');")));
 
             db.close();
         }
@@ -1200,7 +1259,7 @@ private slots:
         auto loadedTasks = db.loadTasks(list1.id, false);
         TxtTask savedTask;
         for (const auto& t : loadedTasks) {
-            if (t.jiraKey() == QStringLiteral("TEST-100")) {
+            if (t.remoteKey() == QStringLiteral("TEST-100")) {
                 savedTask = t;
                 break;
             }
@@ -1218,7 +1277,7 @@ private slots:
         // Verify existing comments were preserved
         loadedTasks = db.loadTasks(list1.id, false);
         for (const auto& t : loadedTasks) {
-            if (t.jiraKey() == QStringLiteral("TEST-100")) {
+            if (t.remoteKey() == QStringLiteral("TEST-100")) {
                 savedTask = t;
                 break;
             }
@@ -1227,24 +1286,24 @@ private slots:
         QCOMPARE(savedTask.description(), QStringLiteral("Updated description"));
         QCOMPARE(savedTask.details(), QStringLiteral("Updated details"));
 
-        // Verify unique constraint idx_tasks_list_jira_key prevents duplicates on raw insert
+        // Verify unique constraint idx_tasks_list_remote_key prevents duplicates on raw insert
         TxtTask duplicateTask = TxtTask::fromSimpleTxt(QStringLiteral("Duplicate TEST-100"), false, false);
-        duplicateTask.setJiraKey(QStringLiteral("TEST-100"));
+        duplicateTask.setRemoteKey(QStringLiteral("TEST-100"));
         const qint64 dupId = db.insertTask(list1.id, duplicateTask, 99);
         QCOMPARE(dupId, -1);
 
-        // Test deduplication consolidating timer_seconds, duration_seconds, and jira_synced_seconds
+        // Test deduplication consolidating timer_seconds, duration_seconds, and worklog_synced_seconds
         {
             {
                 QSqlDatabase testSqlDb = QSqlDatabase::database(QStringLiteral("gofi_sqlite_conn"));
                 QSqlQuery q(testSqlDb);
-                q.exec(QStringLiteral("DROP INDEX IF EXISTS idx_tasks_list_jira_key;"));
+                q.exec(QStringLiteral("DROP INDEX IF EXISTS idx_tasks_list_remote_key;"));
                 q.exec(QStringLiteral(
-                    "INSERT INTO tasks (list_id, description, done, status, priority, duration_seconds, timer_seconds, jira_key, jira_synced_seconds) "
+                    "INSERT INTO tasks (list_id, description, done, status, priority, duration_seconds, timer_seconds, remote_key, worklog_synced_seconds) "
                     "VALUES ('list1', 'Dup Task 1', 0, 'todo', 2, 500, 1000, 'DEDUP-1', 400);"
                 ));
                 q.exec(QStringLiteral(
-                    "INSERT INTO tasks (list_id, description, done, status, priority, duration_seconds, timer_seconds, jira_key, jira_synced_seconds) "
+                    "INSERT INTO tasks (list_id, description, done, status, priority, duration_seconds, timer_seconds, remote_key, worklog_synced_seconds) "
                     "VALUES ('list1', 'Dup Task 2', 0, 'todo', 2, 1200, 4400, 'DEDUP-1', 600);"
                 ));
             }
@@ -1254,7 +1313,7 @@ private slots:
             QVERIFY(db.initialize(testDb));
 
             QSqlQuery qVerify(QSqlDatabase::database(QStringLiteral("gofi_sqlite_conn")));
-            qVerify.prepare(QStringLiteral("SELECT count(*), timer_seconds, duration_seconds, jira_synced_seconds FROM tasks WHERE list_id = 'list1' AND jira_key = 'DEDUP-1'"));
+            qVerify.prepare(QStringLiteral("SELECT count(*), timer_seconds, duration_seconds, worklog_synced_seconds FROM tasks WHERE list_id = 'list1' AND remote_key = 'DEDUP-1'"));
             QVERIFY(qVerify.exec() && qVerify.next());
             QCOMPARE(qVerify.value(0).toInt(), 1); // Only 1 survivor
             QCOMPARE(qVerify.value(1).toUInt(), 5400U); // 1000 + 4400 = 5400
@@ -1267,9 +1326,9 @@ private slots:
             TodoListEntry ghList;
             ghList.id = QStringLiteral("gh_public");
             ghList.provider = QStringLiteral("GitHub");
-            ghList.jiraUrl = QStringLiteral("https://github.com");
+            ghList.serverUrl = QStringLiteral("https://github.com");
             ghList.apiToken = QString();
-            ghList.jiraJql = QString();
+            ghList.remoteQuery = QString();
 
             IssueTrackerService svc;
             QSignalSpy failSpy(&svc, &IssueTrackerService::syncFailed);
@@ -1886,7 +1945,7 @@ private slots:
 
             QVERIFY(trig.exec(QStringLiteral(
                 "CREATE TRIGGER test_fail_tx_item BEFORE INSERT ON tasks "
-                "WHEN NEW.jira_key = 'TX-FAIL' "
+                "WHEN NEW.remote_key = 'TX-FAIL' "
                 "BEGIN SELECT RAISE(ABORT, 'Simulated second item failure'); END;"
             )));
 
@@ -1900,7 +1959,7 @@ private slots:
             trig.exec(QStringLiteral("DROP TRIGGER test_fail_tx_item"));
 
             // Because transaction rolled back, item1 (TX-1) must NOT be present in database
-            QSqlQuery txCheck(QStringLiteral("SELECT COUNT(*) FROM tasks WHERE jira_key = 'TX-1'"), dbConn);
+            QSqlQuery txCheck(QStringLiteral("SELECT COUNT(*) FROM tasks WHERE remote_key = 'TX-1'"), dbConn);
             QVERIFY(txCheck.next());
             QCOMPARE(txCheck.value(0).toInt(), 0);
         }
@@ -2031,7 +2090,7 @@ private slots:
             syncItems.append(it);
 
             ctrl.issueTracker()->processSyncedItems(entry1, syncItems, QStringLiteral("Jira"), false, false, false);
-            QSqlQuery checkDate(QStringLiteral("SELECT done, completion_date FROM tasks WHERE jira_key = 'REM-1'"), dbConn);
+            QSqlQuery checkDate(QStringLiteral("SELECT done, completion_date FROM tasks WHERE remote_key = 'REM-1'"), dbConn);
             QVERIFY(checkDate.next());
             QCOMPARE(checkDate.value(0).toInt(), 0);
             QVERIFY(checkDate.value(1).toString().isEmpty());
@@ -2039,7 +2098,7 @@ private slots:
             // Transition existing task to 'done' remotely
             syncItems[0].remoteStatus = QStringLiteral("done");
             ctrl.issueTracker()->processSyncedItems(entry1, syncItems, QStringLiteral("Jira"), false, false, false);
-            checkDate.exec(QStringLiteral("SELECT done, completion_date FROM tasks WHERE jira_key = 'REM-1'"));
+            checkDate.exec(QStringLiteral("SELECT done, completion_date FROM tasks WHERE remote_key = 'REM-1'"));
             QVERIFY(checkDate.next());
             QCOMPARE(checkDate.value(0).toInt(), 1);
             QCOMPARE(checkDate.value(1).toString(), QDate::currentDate().toString(Qt::ISODate));
@@ -2047,7 +2106,7 @@ private slots:
             // Reopen existing task to 'todo' remotely
             syncItems[0].remoteStatus = QStringLiteral("todo");
             ctrl.issueTracker()->processSyncedItems(entry1, syncItems, QStringLiteral("Jira"), false, false, false);
-            checkDate.exec(QStringLiteral("SELECT done, completion_date FROM tasks WHERE jira_key = 'REM-1'"));
+            checkDate.exec(QStringLiteral("SELECT done, completion_date FROM tasks WHERE remote_key = 'REM-1'"));
             QVERIFY(checkDate.next());
             QCOMPARE(checkDate.value(0).toInt(), 0);
             QVERIFY(checkDate.value(1).toString().isEmpty());
@@ -2621,7 +2680,7 @@ private slots:
                 // Verify initial sort orders: 0, 1, 2
                 auto loadOrder = [&](const QString& key) -> int {
                     QSqlQuery q(dbConn);
-                    q.prepare(QStringLiteral("SELECT sort_order FROM tasks WHERE list_id = :lid AND jira_key = :k"));
+                    q.prepare(QStringLiteral("SELECT sort_order FROM tasks WHERE list_id = :lid AND remote_key = :k"));
                     q.bindValue(QStringLiteral(":lid"), remListId);
                     q.bindValue(QStringLiteral(":k"), key);
                     if (q.exec() && q.next()) return q.value(0).toInt();
@@ -2958,7 +3017,7 @@ private slots:
     }
 
     // KB-36: AnalyticsService::getProductivityStats aggregates the task breakdown by
-    // jiraKey, or by description when there is no key, ignoring the list. In an all-lists
+    // remoteKey, or by description when there is no key, ignoring the list. In an all-lists
     // report (listId empty: "All Lists" view, TUI dashboard without a selected list),
     // identically named tasks of different lists/clients ("Code review" for client A and B)
     // or identical keys from two trackers ("PROJ-1") collapse into one row that carries the
@@ -3036,7 +3095,7 @@ private slots:
             QVariantMap cfg = other.listManager()->getListConfig(QString());
             cfg[QStringLiteral("name")] = QStringLiteral("KB153 Jira");
             cfg[QStringLiteral("provider")] = QStringLiteral("Jira");
-            cfg[QStringLiteral("jiraUrl")] = QStringLiteral("https://jira.example.com");
+            cfg[QStringLiteral("serverUrl")] = QStringLiteral("https://jira.example.com");
             cfg[QStringLiteral("apiToken")] = QStringLiteral("kb153-token");
             QVERIFY(!other.listManager()->saveListConfig(cfg).isEmpty());
             QVERIFY(other.remoteListsWithoutToken().isEmpty());
@@ -3541,7 +3600,7 @@ private slots:
         QVariantMap cfg = ctrl.listManager()->getListConfig(QString());
         cfg[QStringLiteral("name")] = QStringLiteral("Links");
         cfg[QStringLiteral("provider")] = QStringLiteral("Jira");
-        cfg[QStringLiteral("jiraUrl")] = QStringLiteral("https://jira.example.invalid");
+        cfg[QStringLiteral("serverUrl")] = QStringLiteral("https://jira.example.invalid");
         const QString listId = ctrl.listManager()->saveListConfig(cfg);
         QVERIFY(!listId.isEmpty());
         const TodoListEntry entry = ctrl.listManager()->entry(ctrl.listManager()->indexOfId(listId));
@@ -3563,7 +3622,7 @@ private slots:
 
         qint64 mainId = -1;
         for (const TxtTask& t : DatabaseManager::instance().loadTasks(listId, false)) {
-            if (t.jiraKey() == QStringLiteral("LNK-1")) mainId = t.id();
+            if (t.remoteKey() == QStringLiteral("LNK-1")) mainId = t.id();
         }
         QVERIFY(mainId > 0);
         const QVariantList links = ctrl.getTaskLinksById(mainId);
@@ -3592,7 +3651,7 @@ private slots:
             QVariantMap cfg = ctrl.listManager()->getListConfig(QString());
             cfg[QStringLiteral("name")] = name;
             cfg[QStringLiteral("provider")] = provider;
-            cfg[QStringLiteral("jiraUrl")] = QStringLiteral("https://%1.example.invalid").arg(provider.toLower());
+            cfg[QStringLiteral("serverUrl")] = QStringLiteral("https://%1.example.invalid").arg(provider.toLower());
             const QString id = ctrl.listManager()->saveListConfig(cfg);
             [&] { QVERIFY(!id.isEmpty()); }();
             return id;
@@ -3601,7 +3660,7 @@ private slots:
         const QString gitlabList = addList(QStringLiteral("Reviews"), QStringLiteral("GitLab"));
         const auto addTask = [&](const QString& listId, const QString& key, const QString& text, const QString& details, bool done) {
             TxtTask t = TxtTask::fromSimpleTxt(text, false, false);
-            t.setJiraKey(key);
+            t.setRemoteKey(key);
             t.setDetails(details);
             if (done) t.setStatus(QStringLiteral("done"));
             const qint64 id = db.insertTask(listId, t, 0);
@@ -3801,12 +3860,12 @@ private slots:
         entry.id = QStringLiteral("wl_jira");
         entry.name = QStringLiteral("WL Jira");
         entry.provider = QStringLiteral("Jira");
-        entry.jiraUrl = QStringLiteral("https://example.invalid");
+        entry.serverUrl = QStringLiteral("https://example.invalid");
         entry.apiToken = QStringLiteral("token");
         entry.autoWorklog = true;
         QString savedId = ctrl.listManager()->saveListConfig(QVariantMap{
             {QStringLiteral("name"), entry.name}, {QStringLiteral("provider"), entry.provider},
-            {QStringLiteral("jiraUrl"), entry.jiraUrl}, {QStringLiteral("apiToken"), entry.apiToken},
+            {QStringLiteral("serverUrl"), entry.serverUrl}, {QStringLiteral("apiToken"), entry.apiToken},
             {QStringLiteral("autoWorklog"), true}});
         QVERIFY(!savedId.isEmpty());
         QVERIFY(db.upsertRemoteIssueTask(savedId, QStringLiteral("WL-1"), QStringLiteral("WL-1 Work"), QStringLiteral("todo"),

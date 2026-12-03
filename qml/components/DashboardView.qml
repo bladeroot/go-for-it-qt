@@ -504,7 +504,7 @@ ScrollView {
                                 spacing: 6
 
                                 Rectangle {
-                                    visible: modelData.jiraKey !== ""
+                                    visible: modelData.remoteKey !== ""
                                     implicitHeight: 18
                                     implicitWidth: keyLbl.implicitWidth + 8
                                     radius: 3
@@ -512,7 +512,7 @@ ScrollView {
                                     Label {
                                         id: keyLbl
                                         anchors.centerIn: parent
-                                        text: modelData.jiraKey
+                                        text: modelData.remoteKey
                                         font.pixelSize: 9
                                         font.bold: true
                                         color: "#ffffff"

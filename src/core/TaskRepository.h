@@ -18,7 +18,7 @@ struct RemoteTaskRef {
     qint64 id = -1;
     QString listId;
     QString listName;
-    QString jiraKey;
+    QString remoteKey;
     bool done = false;
     QString status;
     QString description;
@@ -50,7 +50,7 @@ public:
     bool markTaskViewed(qint64 taskId, bool viewed = true);
     bool updateTaskDoneAndOrder(const TxtTask& task, int sortOrder);
     bool moveTaskDoneAndReorder(const TxtTask& task, int newOrder, const QMap<QString, QVector<TxtTask>>& remainingPerList, bool remainingDone);
-    bool updateTaskTimer(qint64 taskId, quint32 timerSeconds, quint32 jiraSyncedSeconds = 0);
+    bool updateTaskTimer(qint64 taskId, quint32 timerSeconds, quint32 worklogSyncedSeconds = 0);
     bool deleteTask(qint64 taskId);
     bool deleteTaskAndReorder(qint64 taskId, const QString& listId, bool done, const QVector<TxtTask>& remainingTasks);
     bool deleteDoneTasks(const QString& listId);

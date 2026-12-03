@@ -30,7 +30,7 @@ public:
         RichTextRole,
         CreationDateRole,
         CompletionDateRole,
-        JiraKeyRole,
+        RemoteKeyRole,
         DetailsRole,
         CommentsRole,
         LinksRole,

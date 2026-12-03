@@ -82,8 +82,8 @@ TxtTask TxtTask::fromDatabase(qint64 id,
                               const QDate& completionDate,
                               quint32 duration,
                               quint32 timerValue,
-                              const QString& jiraKey,
-                              quint32 jiraSyncedSeconds,
+                              const QString& remoteKey,
+                              quint32 worklogSyncedSeconds,
                               const QString& details,
                               const QVariantList& comments,
                               bool isViewed,
@@ -102,8 +102,8 @@ TxtTask TxtTask::fromDatabase(qint64 id,
     task.parseDescriptionTokens(tokens, 0);
     task.m_duration = duration;
     task.m_timerValue = timerValue;
-    task.m_jiraKey = jiraKey;
-    task.m_jiraSyncedSeconds = jiraSyncedSeconds;
+    task.m_remoteKey = remoteKey;
+    task.m_worklogSyncedSeconds = worklogSyncedSeconds;
     task.m_details = details;
     task.m_comments = comments;
     task.m_isViewed = isViewed;

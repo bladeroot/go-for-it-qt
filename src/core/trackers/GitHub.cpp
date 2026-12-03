@@ -163,9 +163,9 @@ struct IssueTrackerService::GitHubSyncState {
 };
 
 void IssueTrackerService::fetchGitHubIssues(const TodoListEntry& entry) {
-    const QString apiUrl = gitHubApiBaseUrl(entry.jiraUrl);
+    const QString apiUrl = gitHubApiBaseUrl(entry.serverUrl);
 
-    QString queryStr = entry.jiraJql.trimmed();
+    QString queryStr = entry.remoteQuery.trimmed();
     if (queryStr.isEmpty()) {
         if (entry.apiToken.trimmed().isEmpty()) {
             const QString errMsg = tr("GitHub sync without an API token requires a repository, user, or organization in the query field (e.g. repo:owner/project, user:username, or org:name).");
@@ -297,7 +297,7 @@ void IssueTrackerService::postGitHubWorklog(const TodoListEntry& listEntry, qint
     if (numStr.isEmpty()) return;
 
     if (repo.isEmpty()) {
-        const QString jql = listEntry.jiraJql.trimmed();
+        const QString jql = listEntry.remoteQuery.trimmed();
         static const QRegularExpression repoRe(QStringLiteral("repo:([a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+)"));
         const auto m = repoRe.match(jql);
         if (m.hasMatch()) {
@@ -313,7 +313,7 @@ void IssueTrackerService::postGitHubWorklog(const TodoListEntry& listEntry, qint
     }
     if (repo.isEmpty()) return;
 
-    const QString apiUrl = gitHubApiBaseUrl(listEntry.jiraUrl);
+    const QString apiUrl = gitHubApiBaseUrl(listEntry.serverUrl);
     QUrl url(apiUrl + QStringLiteral("/repos/") + repo + QStringLiteral("/issues/") + numStr + QStringLiteral("/comments"));
     QNetworkRequest req(url);
     applyAuthHeader(req, listEntry);
@@ -361,7 +361,7 @@ void IssueTrackerService::updateGitHubDescription(const TodoListEntry& listEntry
     if (numStr.isEmpty()) return;
 
     if (repo.isEmpty()) {
-        const QString jql = listEntry.jiraJql.trimmed();
+        const QString jql = listEntry.remoteQuery.trimmed();
         static const QRegularExpression repoRe(QStringLiteral("repo:([a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+)"));
         const auto m = repoRe.match(jql);
         if (m.hasMatch()) repo = m.captured(1);
@@ -374,7 +374,7 @@ void IssueTrackerService::updateGitHubDescription(const TodoListEntry& listEntry
     }
     if (repo.isEmpty()) return;
 
-    const QString apiUrl = gitHubApiBaseUrl(listEntry.jiraUrl);
+    const QString apiUrl = gitHubApiBaseUrl(listEntry.serverUrl);
     QUrl url(apiUrl + QStringLiteral("/repos/") + repo + QStringLiteral("/issues/") + numStr);
     QNetworkRequest req(url);
     applyAuthHeader(req, listEntry);
@@ -411,7 +411,7 @@ void IssueTrackerService::updateGitHubStatusRemote(const TodoListEntry& listEntr
     }
     if (numStr.isEmpty()) return;
     if (repo.isEmpty()) {
-        const QString jql = listEntry.jiraJql.trimmed();
+        const QString jql = listEntry.remoteQuery.trimmed();
         static const QRegularExpression repoRe(QStringLiteral("repo:([a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+)"));
         const auto m = repoRe.match(jql);
         if (m.hasMatch()) repo = m.captured(1);
@@ -424,7 +424,7 @@ void IssueTrackerService::updateGitHubStatusRemote(const TodoListEntry& listEntr
     }
     if (repo.isEmpty()) return;
 
-    const QString apiUrl = gitHubApiBaseUrl(listEntry.jiraUrl);
+    const QString apiUrl = gitHubApiBaseUrl(listEntry.serverUrl);
     QUrl url(apiUrl + QStringLiteral("/repos/") + repo + QStringLiteral("/issues/") + numStr);
     QNetworkRequest req(url);
     applyAuthHeader(req, listEntry);
@@ -452,7 +452,7 @@ void IssueTrackerService::postGitHubComment(const TodoListEntry& listEntry, cons
     if (numStr.isEmpty()) return;
 
     if (repo.isEmpty()) {
-        const QString jql = listEntry.jiraJql.trimmed();
+        const QString jql = listEntry.remoteQuery.trimmed();
         static const QRegularExpression repoRe(QStringLiteral("repo:([a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+)"));
         const auto m = repoRe.match(jql);
         if (m.hasMatch()) repo = m.captured(1);
@@ -465,7 +465,7 @@ void IssueTrackerService::postGitHubComment(const TodoListEntry& listEntry, cons
     }
     if (repo.isEmpty()) return;
 
-    const QString apiUrl = gitHubApiBaseUrl(listEntry.jiraUrl);
+    const QString apiUrl = gitHubApiBaseUrl(listEntry.serverUrl);
     QUrl url(apiUrl + QStringLiteral("/repos/") + repo + QStringLiteral("/issues/") + numStr + QStringLiteral("/comments"));
     QNetworkRequest req(url);
     applyAuthHeader(req, listEntry);
@@ -484,7 +484,7 @@ void IssueTrackerService::postGitHubComment(const TodoListEntry& listEntry, cons
 }
 
 QUrl IssueTrackerService::buildGitHubBrowserUrl(const TodoListEntry& listEntry, const QString& issueKey) {
-    QString baseUrl = normalizeBaseUrl(listEntry.jiraUrl);
+    QString baseUrl = normalizeBaseUrl(listEntry.serverUrl);
     if (baseUrl.isEmpty() || baseUrl.contains(QStringLiteral("api.github.com"))) {
         baseUrl = QStringLiteral("https://github.com");
     } else if (baseUrl.endsWith(QStringLiteral("/api/v3"), Qt::CaseInsensitive)) {
@@ -518,7 +518,7 @@ QUrl IssueTrackerService::buildGitHubBrowserUrl(const TodoListEntry& listEntry, 
     }
 
     if (owner.isEmpty() || repo.isEmpty()) {
-        QString spec = listEntry.jiraJql.trimmed();
+        QString spec = listEntry.remoteQuery.trimmed();
         if (spec.startsWith(QStringLiteral("repo:"), Qt::CaseInsensitive)) {
             spec = spec.mid(5).trimmed();
         }
@@ -541,7 +541,7 @@ QUrl IssueTrackerService::buildGitHubBrowserUrl(const TodoListEntry& listEntry, 
         const QString itemType = isPr ? QStringLiteral("pull") : QStringLiteral("issues");
         return QUrl(QStringLiteral("%1/%2/%3/%4/%5").arg(baseUrl, owner, repo, itemType, numStr));
     }
-    if (!baseUrl.isEmpty() && !listEntry.jiraUrl.trimmed().isEmpty()) {
+    if (!baseUrl.isEmpty() && !listEntry.serverUrl.trimmed().isEmpty()) {
         return QUrl(baseUrl);
     }
     return {};

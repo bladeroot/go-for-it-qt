@@ -78,7 +78,7 @@ QVariant ListManagerModel::data(const QModelIndex& index, int role) const {
     case ProviderRole:
         return e.provider;
     case DirectoryPathRole:
-        return e.jiraUrl.isEmpty() ? DatabaseManager::instance().databasePath() : e.jiraUrl;
+        return e.serverUrl.isEmpty() ? DatabaseManager::instance().databasePath() : e.serverUrl;
     case ActivityLogPathRole:
         return e.activityLogPath;
     case AddCreationDatesRole:
@@ -142,9 +142,9 @@ QVariantMap ListManagerModel::getListConfig(const QString& listId) const {
             {QStringLiteral("addCreationDates"), true},
             {QStringLiteral("reminderTime"), -1},
             {QStringLiteral("customSchedule"), QVariantList()},
-            {QStringLiteral("jiraUrl"), QString()},
-            {QStringLiteral("jiraUser"), QString()},
-            {QStringLiteral("jiraJql"), QString()},
+            {QStringLiteral("serverUrl"), QString()},
+            {QStringLiteral("serverUser"), QString()},
+            {QStringLiteral("remoteQuery"), QString()},
             {QStringLiteral("apiToken"), QString()},
             {QStringLiteral("autoWorklog"), true},
             {QStringLiteral("syncStatusToRemote"), false},
@@ -161,9 +161,9 @@ QVariantMap ListManagerModel::getListConfig(const QString& listId) const {
         {QStringLiteral("addCreationDates"), e.addCreationDates},
         {QStringLiteral("reminderTime"), e.reminderTime},
         {QStringLiteral("customSchedule"), e.customSchedule.toVariantList()},
-        {QStringLiteral("jiraUrl"), e.jiraUrl},
-        {QStringLiteral("jiraUser"), e.jiraUser},
-        {QStringLiteral("jiraJql"), e.jiraJql},
+        {QStringLiteral("serverUrl"), e.serverUrl},
+        {QStringLiteral("serverUser"), e.serverUser},
+        {QStringLiteral("remoteQuery"), e.remoteQuery},
         {QStringLiteral("apiToken"), e.apiToken},
         {QStringLiteral("autoWorklog"), e.autoWorklog},
         {QStringLiteral("syncStatusToRemote"), e.syncStatusToRemote},
@@ -175,7 +175,7 @@ QVariantMap ListManagerModel::getListConfig(const QString& listId) const {
 QVariantMap ListManagerModel::validateAndCheckConflicts(const QVariantMap& config) const {
     const QString name = config.value(QStringLiteral("name")).toString().trimmed();
     const QString provider = config.value(QStringLiteral("provider"), QStringLiteral("SQLite")).toString();
-    const QString jiraUrl = config.value(QStringLiteral("jiraUrl")).toString().trimmed();
+    const QString serverUrl = config.value(QStringLiteral("serverUrl")).toString().trimmed();
     const QString apiToken = config.value(QStringLiteral("apiToken")).toString().trimmed();
 
     if (name.isEmpty()) {
@@ -184,7 +184,7 @@ QVariantMap ListManagerModel::validateAndCheckConflicts(const QVariantMap& confi
             {QStringLiteral("error"), tr("Please assign a name to the list.")}
         };
     }
-    if ((provider == QStringLiteral("Jira") || provider == QStringLiteral("YouTrack")) && jiraUrl.isEmpty()) {
+    if ((provider == QStringLiteral("Jira") || provider == QStringLiteral("YouTrack")) && serverUrl.isEmpty()) {
         return {
             {QStringLiteral("valid"), false},
             {QStringLiteral("error"), tr("Please enter the Server URL for %1.").arg(provider)}
@@ -218,16 +218,16 @@ QString ListManagerModel::saveListConfig(const QVariantMap& config, const QStrin
     entry.addCreationDates = config.value(QStringLiteral("addCreationDates"), true).toBool();
     entry.reminderTime = config.value(QStringLiteral("reminderTime"), -1).toInt();
     entry.customSchedule.fromVariantList(config.value(QStringLiteral("customSchedule")).toList());
-    entry.jiraUrl = config.value(QStringLiteral("jiraUrl")).toString().trimmed();
-    if (entry.provider == QStringLiteral("GitHub") && entry.jiraUrl.isEmpty()) {
-        entry.jiraUrl = QStringLiteral("https://api.github.com");
-    } else if (entry.provider == QStringLiteral("GitLab") && entry.jiraUrl.isEmpty()) {
-        entry.jiraUrl = QStringLiteral("https://gitlab.com");
-    } else if (entry.provider == QStringLiteral("Todoist") && entry.jiraUrl.isEmpty()) {
-        entry.jiraUrl = QStringLiteral("https://api.todoist.com");
+    entry.serverUrl = config.value(QStringLiteral("serverUrl")).toString().trimmed();
+    if (entry.provider == QStringLiteral("GitHub") && entry.serverUrl.isEmpty()) {
+        entry.serverUrl = QStringLiteral("https://api.github.com");
+    } else if (entry.provider == QStringLiteral("GitLab") && entry.serverUrl.isEmpty()) {
+        entry.serverUrl = QStringLiteral("https://gitlab.com");
+    } else if (entry.provider == QStringLiteral("Todoist") && entry.serverUrl.isEmpty()) {
+        entry.serverUrl = QStringLiteral("https://api.todoist.com");
     }
-    entry.jiraUser = config.value(QStringLiteral("jiraUser")).toString().trimmed();
-    entry.jiraJql = config.value(QStringLiteral("jiraJql")).toString().trimmed();
+    entry.serverUser = config.value(QStringLiteral("serverUser")).toString().trimmed();
+    entry.remoteQuery = config.value(QStringLiteral("remoteQuery")).toString().trimmed();
     entry.apiToken = config.value(QStringLiteral("apiToken")).toString().trimmed();
     entry.autoWorklog = config.value(QStringLiteral("autoWorklog"), true).toBool();
     entry.syncStatusToRemote = config.value(QStringLiteral("syncStatusToRemote"), false).toBool();
@@ -356,9 +356,9 @@ QVariantMap ListManagerModel::entryAt(int row) const {
         {QStringLiteral("addCreationDates"), e.addCreationDates},
         {QStringLiteral("reminderTime"), e.reminderTime},
         {QStringLiteral("customSchedule"), e.customSchedule.toVariantList()},
-        {QStringLiteral("jiraUrl"), e.jiraUrl},
-        {QStringLiteral("jiraUser"), e.jiraUser},
-        {QStringLiteral("jiraJql"), e.jiraJql},
+        {QStringLiteral("serverUrl"), e.serverUrl},
+        {QStringLiteral("serverUser"), e.serverUser},
+        {QStringLiteral("remoteQuery"), e.remoteQuery},
         {QStringLiteral("apiToken"), e.apiToken},
         {QStringLiteral("autoWorklog"), e.autoWorklog},
         {QStringLiteral("syncStatusToRemote"), e.syncStatusToRemote},

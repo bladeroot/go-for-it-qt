@@ -99,9 +99,9 @@ AppController::AppController(const QString& logFilePath, const QString& customDb
     });
     connect(&m_issueTracker, &IssueTrackerService::listStatusMappingUpdated, &m_listManager, &ListManagerModel::updateListStatusMapping);
 
-    m_issueTracker.setActiveTaskChecker([this](const QString& listId, const QString& jiraKey) {
+    m_issueTracker.setActiveTaskChecker([this](const QString& listId, const QString& remoteKey) {
         if (m_timer.isRunning() && m_timer.hasActiveTask()) {
-            if (!jiraKey.isEmpty() && jiraKey == m_activeTaskJiraKey) {
+            if (!remoteKey.isEmpty() && remoteKey == m_activeTaskRemoteKey) {
                 if (listId.isEmpty() || m_activeTaskListId.isEmpty() || listId == m_activeTaskListId) {
                     return true;
                 }
@@ -509,7 +509,7 @@ bool AppController::toggleTaskDoneSource(bool fromDoneList, int sourceRow) {
     const bool willBeDone = !currentDone;
 
     // Pre-fetch metadata BEFORE mutating the model
-    const QString remoteKey = store->data(idx, TaskStoreModel::JiraKeyRole).toString();
+    const QString remoteKey = store->data(idx, TaskStoreModel::RemoteKeyRole).toString();
     const QString taskId = store->data(idx, TaskStoreModel::IdRole).toString();
     const QString listId = store->data(idx, TaskStoreModel::ListIdRole).toString();
     const QString effectiveListId = !listId.isEmpty() ? listId : m_currentListId;
@@ -566,7 +566,7 @@ bool AppController::changeTaskStatusSource(bool fromDoneList, int sourceRow, con
     const QString oldStatus = store->data(idx, TaskStoreModel::StatusRole).toString();
 
     // Pre-fetch metadata and check for completion status case-insensitively BEFORE mutating model
-    const QString remoteKey = store->data(idx, TaskStoreModel::JiraKeyRole).toString();
+    const QString remoteKey = store->data(idx, TaskStoreModel::RemoteKeyRole).toString();
     const QString taskId = store->data(idx, TaskStoreModel::IdRole).toString();
     const QString listId = store->data(idx, TaskStoreModel::ListIdRole).toString();
     const QString effectiveListId = !listId.isEmpty() ? listId : m_currentListId;
@@ -685,12 +685,12 @@ QVariantMap AppController::getTaskDetailsAt(int view, int proxyRow) const {
         {QStringLiteral("fromDoneList"), fromDoneList},
         {QStringLiteral("taskView"), view},
         {QStringLiteral("proxyRow"), proxyRow},
-        {QStringLiteral("jiraKey"), task.jiraKey()},
+        {QStringLiteral("remoteKey"), task.remoteKey()},
         {QStringLiteral("description"), task.description()},
         {QStringLiteral("status"), task.status()},
         {QStringLiteral("details"), task.details()},
         {QStringLiteral("comments"), task.comments()},
-        {QStringLiteral("webUrl"), getTaskBrowserUrl(task.listId(), task.jiraKey(), task.description()).toString()},
+        {QStringLiteral("webUrl"), getTaskBrowserUrl(task.listId(), task.remoteKey(), task.description()).toString()},
         {QStringLiteral("priorityString"), task.priorityString()},
         {QStringLiteral("dueDateString"), task.dueDateString()},
         {QStringLiteral("listId"), task.listId()}
@@ -716,12 +716,12 @@ QVariantMap AppController::getActiveTaskDetails() {
         {QStringLiteral("id"), task.id()},
         {QStringLiteral("fromDoneList"), false},
         {QStringLiteral("proxyRow"), proxyRow},
-        {QStringLiteral("jiraKey"), task.jiraKey()},
+        {QStringLiteral("remoteKey"), task.remoteKey()},
         {QStringLiteral("description"), task.description()},
         {QStringLiteral("status"), task.status()},
         {QStringLiteral("details"), task.details()},
         {QStringLiteral("comments"), task.comments()},
-        {QStringLiteral("webUrl"), getTaskBrowserUrl(task.listId(), task.jiraKey(), task.description()).toString()},
+        {QStringLiteral("webUrl"), getTaskBrowserUrl(task.listId(), task.remoteKey(), task.description()).toString()},
         {QStringLiteral("priorityString"), task.priorityString()},
         {QStringLiteral("dueDateString"), task.dueDateString()},
         {QStringLiteral("listId"), task.listId()}
@@ -741,10 +741,10 @@ bool AppController::updateTaskDetailsById(qint64 taskId, const QString& details)
                 }
                 const QString targetListId = task.listId().isEmpty() ? m_currentListId : task.listId();
                 const int listIdx = m_listManager.indexOfId(targetListId);
-                if (listIdx >= 0 && !task.jiraKey().isEmpty()) {
+                if (listIdx >= 0 && !task.remoteKey().isEmpty()) {
                     const TodoListEntry listEntry = m_listManager.entry(listIdx);
                     if (listEntry.provider != QStringLiteral("SQLite") && listEntry.provider != QStringLiteral("Todo.txt")) {
-                        m_issueTracker.queueDescriptionChange(listEntry, task.jiraKey(), details);
+                        m_issueTracker.queueDescriptionChange(listEntry, task.remoteKey(), details);
                     }
                 }
                 return true;
@@ -767,17 +767,17 @@ bool AppController::addTaskCommentById(qint64 taskId, const QString& commentText
                 QString author = QStringLiteral("Me");
                 if (listIdx >= 0) {
                     const TodoListEntry listEntry = m_listManager.entry(listIdx);
-                    if (!listEntry.jiraUser.trimmed().isEmpty()) {
-                        author = listEntry.jiraUser.trimmed();
+                    if (!listEntry.serverUser.trimmed().isEmpty()) {
+                        author = listEntry.serverUser.trimmed();
                     }
                 }
                 if (!store->appendTaskComment(i, author, commentText)) {
                     return false;
                 }
-                if (listIdx >= 0 && !task.jiraKey().isEmpty()) {
+                if (listIdx >= 0 && !task.remoteKey().isEmpty()) {
                     const TodoListEntry listEntry = m_listManager.entry(listIdx);
                     if (listEntry.provider != QStringLiteral("SQLite") && listEntry.provider != QStringLiteral("Todo.txt")) {
-                        m_issueTracker.queueComment(listEntry, task.jiraKey(), commentText);
+                        m_issueTracker.queueComment(listEntry, task.remoteKey(), commentText);
                     }
                 }
                 return true;
@@ -824,10 +824,10 @@ bool AppController::updateTaskDetails(int view, int proxyRow, const QString& det
 
     const QString targetListId = task.listId().isEmpty() ? m_currentListId : task.listId();
     const int listIdx = m_listManager.indexOfId(targetListId);
-    if (listIdx >= 0 && !task.jiraKey().isEmpty()) {
+    if (listIdx >= 0 && !task.remoteKey().isEmpty()) {
         const TodoListEntry listEntry = m_listManager.entry(listIdx);
         if (listEntry.provider != QStringLiteral("SQLite") && listEntry.provider != QStringLiteral("Todo.txt")) {
-            m_issueTracker.queueDescriptionChange(listEntry, task.jiraKey(), details);
+            m_issueTracker.queueDescriptionChange(listEntry, task.remoteKey(), details);
         }
     }
     return true;
@@ -847,18 +847,18 @@ bool AppController::addTaskComment(int view, int proxyRow, const QString& commen
     QString author = QStringLiteral("Me");
     if (listIdx >= 0) {
         const TodoListEntry listEntry = m_listManager.entry(listIdx);
-        if (!listEntry.jiraUser.trimmed().isEmpty()) {
-            author = listEntry.jiraUser.trimmed();
+        if (!listEntry.serverUser.trimmed().isEmpty()) {
+            author = listEntry.serverUser.trimmed();
         }
     }
     if (!store->appendTaskComment(sourceRow, author, commentText)) {
         return false;
     }
 
-    if (listIdx >= 0 && !task.jiraKey().isEmpty()) {
+    if (listIdx >= 0 && !task.remoteKey().isEmpty()) {
         const TodoListEntry listEntry = m_listManager.entry(listIdx);
         if (listEntry.provider != QStringLiteral("SQLite") && listEntry.provider != QStringLiteral("Todo.txt")) {
-            m_issueTracker.queueComment(listEntry, task.jiraKey(), commentText);
+            m_issueTracker.queueComment(listEntry, task.remoteKey(), commentText);
         }
     }
     return true;
@@ -1117,7 +1117,7 @@ void AppController::onTimerStopped(const QDateTime& startTimeUtc, uint runtimeSe
     }
     const QDateTime stopUtc = QDateTime::currentDateTimeUtc();
     qint64 activeTaskId = -1;
-    QString jiraKey;
+    QString remoteKey;
     QString targetListId = m_currentListId;
     QString targetListName = m_currentListName;
     QString taskDescription = m_timer.activeTaskDescription();
@@ -1155,7 +1155,7 @@ void AppController::onTimerStopped(const QDateTime& startTimeUtc, uint runtimeSe
 
     if (foundTask) {
         activeTaskId = taskInfo.id();
-        jiraKey = taskInfo.jiraKey();
+        remoteKey = taskInfo.remoteKey();
         if (!taskInfo.description().isEmpty()) {
             taskDescription = taskInfo.description();
         }
@@ -1181,7 +1181,7 @@ void AppController::onTimerStopped(const QDateTime& startTimeUtc, uint runtimeSe
         targetListId,
         targetListName,
         activeTaskId,
-        jiraKey,
+        remoteKey,
         taskDescription,
         startTimeUtc,
         runtimeSeconds,
@@ -1216,7 +1216,7 @@ void AppController::onTimerStopped(const QDateTime& startTimeUtc, uint runtimeSe
         );
     }
 
-    if (listIdx >= 0 && !jiraKey.isEmpty() && logId >= 0) {
+    if (listIdx >= 0 && !remoteKey.isEmpty() && logId >= 0) {
         const TodoListEntry listEntry = m_listManager.entry(listIdx);
         if (listEntry.provider != QStringLiteral("SQLite") && listEntry.provider != QStringLiteral("Todo.txt")
             && listEntry.autoWorklog) {
@@ -1224,7 +1224,7 @@ void AppController::onTimerStopped(const QDateTime& startTimeUtc, uint runtimeSe
             DatabaseManager::instance().markActivityWorklogPending(logId);
             DatabaseManager::instance().claimActivityWorklog(logId, 120);  // the other process (GUI/TUI) must not retry it now
             m_retriedWorklogIds.insert(logId);  // in flight now: a sync finishing meanwhile must not post it again
-            m_issueTracker.postWorklog(listEntry, activeTaskId, logId, jiraKey, startTimeUtc, runtimeSeconds);
+            m_issueTracker.postWorklog(listEntry, activeTaskId, logId, remoteKey, startTimeUtc, runtimeSeconds);
         }
     }
 }
@@ -1244,7 +1244,7 @@ void AppController::retryPendingWorklogs(const QString& listId) {
         m_retriedWorklogIds.insert(r.id);
         // GUI and TUI on one database: only the process that claims the worklog posts it.
         if (!DatabaseManager::instance().claimActivityWorklog(r.id, 120)) continue;
-        m_issueTracker.postWorklog(entry, r.taskId, r.id, r.jiraKey, r.startTimeUtc, r.runtimeSeconds);
+        m_issueTracker.postWorklog(entry, r.taskId, r.id, r.remoteKey, r.startTimeUtc, r.runtimeSeconds);
     }
 }
 
@@ -1388,25 +1388,25 @@ int AppController::findActiveTodoRowById(qint64 taskId) const {
 void AppController::syncActiveTaskToTimer() {
     if (m_activeTodoRow < 0 || m_activeTodoRow >= m_taskManager.todoModel()->rowCount()) {
         m_activeTaskId = -1;
-        m_activeTaskJiraKey.clear();
+        m_activeTaskRemoteKey.clear();
         m_activeTaskListId.clear();
         m_timer.clearActiveTask();
         return;
     }
     const TxtTask task = m_taskManager.todoModel()->taskAt(m_activeTodoRow);
     m_activeTaskId = task.id();
-    m_activeTaskJiraKey = task.jiraKey();
+    m_activeTaskRemoteKey = task.remoteKey();
     m_activeTaskListId = task.listId();
     m_timer.setActiveTask(task.id(), task.description(), task.timerValue(), task.duration());
 }
 
-QUrl AppController::getTaskBrowserUrl(const QString& listId, const QString& jiraKey, const QString& description) const {
+QUrl AppController::getTaskBrowserUrl(const QString& listId, const QString& remoteKey, const QString& description) const {
     TodoListEntry listEntry;
     const int listIdx = m_listManager.indexOfId(listId);
     if (listIdx >= 0) {
         listEntry = m_listManager.entry(listIdx);
     }
-    return IssueTrackerService::buildIssueBrowserUrl(listEntry, jiraKey, description);
+    return IssueTrackerService::buildIssueBrowserUrl(listEntry, remoteKey, description);
 }
 
 QVariantList AppController::getTaskLinksById(qint64 taskId) const {
@@ -1419,14 +1419,14 @@ QVariantList AppController::getTaskLinksById(qint64 taskId) const {
     const QVector<RemoteTaskRef> refs = db.tasks().loadRemoteTaskRefs();
     QHash<QString, const RemoteTaskRef*> byKey;
     for (const RemoteTaskRef& ref : refs) {
-        if (ref.id != taskId && !byKey.contains(ref.jiraKey)) byKey.insert(ref.jiraKey, &ref);
+        if (ref.id != taskId && !byKey.contains(ref.remoteKey)) byKey.insert(ref.remoteKey, &ref);
     }
     const auto isMergeRequestKey = [](const QString& key) {
         return key.startsWith(QLatin1String("MR!")) || key.startsWith(QLatin1String("PR#"));
     };
 
     QVariantList result;
-    QSet<QString> seen{task->jiraKey()};
+    QSet<QString> seen{task->remoteKey()};
     const auto add = [&](QVariantMap link, const QString& url) {
         const QString key = link.value(QStringLiteral("key")).toString();
         if (key.isEmpty() || seen.contains(key)) return;
@@ -1478,18 +1478,18 @@ QVariantList AppController::getTaskLinksById(qint64 taskId) const {
     for (auto it = issueKey.globalMatch(text); it.hasNext();) {
         const QString key = it.next().captured(1);
         if (byKey.contains(key)) {
-            add(QVariantMap{{QStringLiteral("kind"), isMergeRequestKey(task->jiraKey()) ? QStringLiteral("link") : QStringLiteral("mention")},
-                            {QStringLiteral("relation"), isMergeRequestKey(task->jiraKey()) ? tr("Task") : QString()},
+            add(QVariantMap{{QStringLiteral("kind"), isMergeRequestKey(task->remoteKey()) ? QStringLiteral("link") : QStringLiteral("mention")},
+                            {QStringLiteral("relation"), isMergeRequestKey(task->remoteKey()) ? tr("Task") : QString()},
                             {QStringLiteral("key"), key}}, QString());
         }
     }
 
     // 4. Merge / pull requests (tasks of GitLab / GitHub lists) that mention this task's key.
-    if (!task->jiraKey().isEmpty() && !isMergeRequestKey(task->jiraKey())) {
-        const QRegularExpression mention(QStringLiteral(R"((?<![A-Za-z0-9_-])%1(?![0-9]))").arg(QRegularExpression::escape(task->jiraKey())));
+    if (!task->remoteKey().isEmpty() && !isMergeRequestKey(task->remoteKey())) {
+        const QRegularExpression mention(QStringLiteral(R"((?<![A-Za-z0-9_-])%1(?![0-9]))").arg(QRegularExpression::escape(task->remoteKey())));
         for (const RemoteTaskRef& ref : refs) {
-            if (isMergeRequestKey(ref.jiraKey) && (mention.match(ref.description).hasMatch() || mention.match(ref.details).hasMatch())) {
-                add(QVariantMap{{QStringLiteral("kind"), QStringLiteral("mr")}, {QStringLiteral("key"), ref.jiraKey}}, QString());
+            if (isMergeRequestKey(ref.remoteKey) && (mention.match(ref.description).hasMatch() || mention.match(ref.details).hasMatch())) {
+                add(QVariantMap{{QStringLiteral("kind"), QStringLiteral("mr")}, {QStringLiteral("key"), ref.remoteKey}}, QString());
             }
         }
     }
@@ -1502,10 +1502,10 @@ QUrl AppController::taskBrowserUrl(int view, int proxyRow) const {
 
     const QModelIndex idx = proxy->index(proxyRow, 0);
     const QString listId = proxy->data(idx, TaskStoreModel::ListIdRole).toString();
-    const QString jiraKey = proxy->data(idx, TaskStoreModel::JiraKeyRole).toString();
+    const QString remoteKey = proxy->data(idx, TaskStoreModel::RemoteKeyRole).toString();
     const QString description = proxy->data(idx, TaskStoreModel::DescriptionRole).toString();
 
-    return getTaskBrowserUrl(listId, jiraKey, description);
+    return getTaskBrowserUrl(listId, remoteKey, description);
 }
 
 void AppController::openTaskInBrowser(int view, int proxyRow) {

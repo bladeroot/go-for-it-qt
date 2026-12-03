@@ -23,7 +23,7 @@ qint64 OutboxRepository::addOutboxEntry(const OutboxEntry& entry) {
     if (!database.transaction()) return -1;
     QSqlQuery q(database);
     if (entry.kind != QLatin1String(CommentKind)) {
-        q.prepare(QStringLiteral("DELETE FROM remote_outbox WHERE list_id = :list_id AND jira_key = :key AND kind = :kind"));
+        q.prepare(QStringLiteral("DELETE FROM remote_outbox WHERE list_id = :list_id AND remote_key = :key AND kind = :kind"));
         q.bindValue(QStringLiteral(":list_id"), entry.listId);
         q.bindValue(QStringLiteral(":key"), entry.issueKey);
         q.bindValue(QStringLiteral(":kind"), entry.kind);
@@ -33,7 +33,7 @@ qint64 OutboxRepository::addOutboxEntry(const OutboxEntry& entry) {
         }
     }
     q.prepare(QStringLiteral(
-        "INSERT INTO remote_outbox (list_id, jira_key, kind, payload, done, attempts, created_utc) "
+        "INSERT INTO remote_outbox (list_id, remote_key, kind, payload, done, attempts, created_utc) "
         "VALUES (:list_id, :key, :kind, :payload, :done, 0, :created)"));
     q.bindValue(QStringLiteral(":list_id"), entry.listId);
     q.bindValue(QStringLiteral(":key"), entry.issueKey);
@@ -52,7 +52,7 @@ qint64 OutboxRepository::addOutboxEntry(const OutboxEntry& entry) {
 QVector<OutboxEntry> OutboxRepository::loadOutbox(const QString& listId) const {
     QVector<OutboxEntry> entries;
     QSqlQuery q(db());
-    q.prepare(QStringLiteral("SELECT id, list_id, jira_key, kind, payload, done, attempts FROM remote_outbox "
+    q.prepare(QStringLiteral("SELECT id, list_id, remote_key, kind, payload, done, attempts FROM remote_outbox "
                              "WHERE list_id = :list_id ORDER BY id"));
     q.bindValue(QStringLiteral(":list_id"), listId);
     if (!q.exec()) return entries;

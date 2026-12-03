@@ -278,8 +278,8 @@ QString DatabaseManager::listsSignature() const {
     if (!isOpen()) return {};
     QSqlQuery q(db());
     if (!q.exec(QStringLiteral(
-            "SELECT group_concat(id || '|' || name || '|' || provider || '|' || sort_order || '|' || jira_url || '|' "
-            "|| jira_user || '|' || jira_jql || '|' || auto_worklog || '|' || sync_status_to_remote || '|' "
+            "SELECT group_concat(id || '|' || name || '|' || provider || '|' || sort_order || '|' || server_url || '|' "
+            "|| server_user || '|' || remote_query || '|' || auto_worklog || '|' || sync_status_to_remote || '|' "
             "|| status_mapping || '|' || priority_mapping || '|' || custom_schedule || '|' || reminder_time, char(10)) "
             "FROM (SELECT * FROM lists ORDER BY sort_order, rowid)"))
         || !q.next()) {
@@ -312,8 +312,8 @@ bool DatabaseManager::moveTaskDoneAndReorder(const TxtTask& task, int newOrder, 
     return m_taskRepo.moveTaskDoneAndReorder(task, newOrder, remainingPerList, remainingDone);
 }
 
-bool DatabaseManager::updateTaskTimer(qint64 taskId, quint32 timerSeconds, quint32 jiraSyncedSeconds) {
-    return m_taskRepo.updateTaskTimer(taskId, timerSeconds, jiraSyncedSeconds);
+bool DatabaseManager::updateTaskTimer(qint64 taskId, quint32 timerSeconds, quint32 worklogSyncedSeconds) {
+    return m_taskRepo.updateTaskTimer(taskId, timerSeconds, worklogSyncedSeconds);
 }
 
 bool DatabaseManager::deleteTask(qint64 taskId) {
@@ -360,7 +360,7 @@ bool DatabaseManager::upsertRemoteIssueTask(const QString& listId,
 qint64 DatabaseManager::insertActivityLog(const QString& listId,
                                           const QString& listName,
                                           qint64 taskId,
-                                          const QString& jiraKey,
+                                          const QString& remoteKey,
                                           const QString& taskDescription,
                                           const QDateTime& startTimeUtc,
                                           quint32 runtimeSeconds,
@@ -368,7 +368,7 @@ qint64 DatabaseManager::insertActivityLog(const QString& listId,
                                           bool worklogSynced,
                                           bool isPomodoroCompleted)
 {
-    return m_activityRepo.insertActivityLog(listId, listName, taskId, jiraKey, taskDescription, startTimeUtc, runtimeSeconds, stopTimeUtc, worklogSynced, isPomodoroCompleted);
+    return m_activityRepo.insertActivityLog(listId, listName, taskId, remoteKey, taskDescription, startTimeUtc, runtimeSeconds, stopTimeUtc, worklogSynced, isPomodoroCompleted);
 }
 
 bool DatabaseManager::markActivityWorklogSynced(qint64 logId) {

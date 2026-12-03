@@ -437,8 +437,8 @@ void TuiApp::openTaskMarkdownView() {
     QString fullMd = QStringLiteral("# %1%2\n\n").arg(desc, prioLabel);
 
     const QString listId = proxy->data(idx, TaskStoreModel::ListIdRole).toString();
-    const QString jiraKey = proxy->data(idx, TaskStoreModel::JiraKeyRole).toString();
-    const QUrl taskUrl = m_app->getTaskBrowserUrl(listId, jiraKey, desc);
+    const QString remoteKey = proxy->data(idx, TaskStoreModel::RemoteKeyRole).toString();
+    const QUrl taskUrl = m_app->getTaskBrowserUrl(listId, remoteKey, desc);
     if (taskUrl.isValid() && !taskUrl.isEmpty()) {
         fullMd += QStringLiteral("🌐 **Web URL:** [%1](%1) *(press `w` to open in browser)*\n\n").arg(taskUrl.toString());
     }

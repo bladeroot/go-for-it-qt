@@ -98,7 +98,7 @@ public:
                                      const QString& issueKey,
                                      const QString& taskDescription = QString());
 
-    void setActiveTaskChecker(std::function<bool(const QString& listId, const QString& jiraKey)> checker) {
+    void setActiveTaskChecker(std::function<bool(const QString& listId, const QString& remoteKey)> checker) {
         m_activeTaskChecker = std::move(checker);
     }
 
@@ -265,7 +265,7 @@ private:
     void onRemoteChangeConfirmed(const QString& listId, const QString& issueKey, const QString& kind);
     OutboxSender m_outboxSender;
     QHash<QString, QList<qint64>> m_outboxInFlight;  // "<list>|<key>|<kind>" -> outbox ids sent by this process
-    std::function<bool(const QString& listId, const QString& jiraKey)> m_activeTaskChecker;
+    std::function<bool(const QString& listId, const QString& remoteKey)> m_activeTaskChecker;
     std::unordered_map<QString, std::unique_ptr<IssueTrackerProvider>> m_providers;
 
     friend class IssueTrackerProvider;

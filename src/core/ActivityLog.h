@@ -15,7 +15,7 @@ public:
     qint64 logTask(const QString& listId,
                    const QString& listName,
                    qint64 taskId,
-                   const QString& jiraKey,
+                   const QString& remoteKey,
                    const QString& taskDescription,
                    const QDateTime& startTimeUtc,
                    quint32 runtimeSeconds,

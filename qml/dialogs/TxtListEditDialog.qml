@@ -161,10 +161,10 @@ Dialog {
         editTabBar.currentIndex = 0
         providerCombo.currentIndex = 0
         nameField.text = ""
-        jiraUrlField.text = ""
-        jiraUserField.text = ""
+        serverUrlField.text = ""
+        serverUserField.text = ""
         apiTokenField.text = ""
-        jiraJqlField.text = ""
+        remoteQueryField.text = ""
         autoWorklogCheck.checked = true
         syncStatusToRemoteCheck.checked = false
         rebuildStatusMappingModel({})
@@ -195,10 +195,10 @@ Dialog {
         else providerCombo.currentIndex = 0
 
         nameField.text = cfg.name || ""
-        jiraUrlField.text = cfg.jiraUrl || ""
-        jiraUserField.text = cfg.jiraUser || ""
+        serverUrlField.text = cfg.serverUrl || ""
+        serverUserField.text = cfg.serverUser || ""
         apiTokenField.text = cfg.apiToken || ""
-        jiraJqlField.text = cfg.jiraJql || ""
+        remoteQueryField.text = cfg.remoteQuery || ""
         autoWorklogCheck.checked = cfg.autoWorklog !== undefined ? cfg.autoWorklog : true
         syncStatusToRemoteCheck.checked = cfg.syncStatusToRemote !== undefined ? cfg.syncStatusToRemote : false
         rebuildStatusMappingModel(cfg.statusMapping || ({}))
@@ -222,10 +222,10 @@ Dialog {
             id: editingId,
             name: nameField.text.trim(),
             provider: listEditDialog.selectedProvider,
-            jiraUrl: jiraUrlField.text.trim(),
-            jiraUser: jiraUserField.text.trim(),
+            serverUrl: serverUrlField.text.trim(),
+            serverUser: serverUserField.text.trim(),
             apiToken: apiTokenField.text.trim(),
-            jiraJql: jiraJqlField.text.trim(),
+            remoteQuery: remoteQueryField.text.trim(),
             autoWorklog: autoWorklogCheck.checked,
             syncStatusToRemote: syncStatusToRemoteCheck.checked,
             statusMapping: exportStatusMappingObject(),
@@ -312,7 +312,7 @@ Dialog {
                             }
                         }
                         TextField {
-                            id: jiraUrlField
+                            id: serverUrlField
                             Layout.fillWidth: true
                             placeholderText: {
                                 if (listEditDialog.selectedProvider === "GitHub") return "https://api.github.com"
@@ -334,7 +334,7 @@ Dialog {
                             }
                         }
                         TextField {
-                            id: jiraUserField
+                            id: serverUserField
                             visible: listEditDialog.selectedProvider === "Jira" || listEditDialog.selectedProvider === "Redmine" || listEditDialog.selectedProvider === "Nextcloud"
                             Layout.fillWidth: true
                             placeholderText: listEditDialog.selectedProvider === "Nextcloud" ? "username" : "user@example.com"
@@ -370,7 +370,7 @@ Dialog {
                             }
                         }
                         TextField {
-                            id: jiraJqlField
+                            id: remoteQueryField
                             Layout.fillWidth: true
                             placeholderText: {
                                 if (listEditDialog.selectedProvider === "GitHub") return "repo:owner/name, org:name, user:name, or blank for all @me"
@@ -439,8 +439,8 @@ Dialog {
                             statusFetchLabel.text = qsTr("Loading statuses...")
                             app.issueTracker.fetchRemoteStatuses(
                                 listEditDialog.selectedProvider,
-                                jiraUrlField.text.trim(),
-                                jiraUserField.text.trim(),
+                                serverUrlField.text.trim(),
+                                serverUserField.text.trim(),
                                 apiTokenField.text.trim(),
                                 exportStatusMappingObject()
                             )
@@ -534,8 +534,8 @@ Dialog {
                             priorityFetchLabel.text = qsTr("Loading priorities from server...")
                             app.issueTracker.fetchRemotePriorities(
                                 listEditDialog.selectedProvider,
-                                jiraUrlField.text.trim(),
-                                jiraUserField.text.trim(),
+                                serverUrlField.text.trim(),
+                                serverUserField.text.trim(),
                                 apiTokenField.text.trim(),
                                 exportPriorityMappingObject()
                             )

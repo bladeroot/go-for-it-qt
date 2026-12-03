@@ -498,7 +498,7 @@ struct IssueTrackerService::JiraSyncState {
 };
 
 void IssueTrackerService::fetchJiraIssues(const TodoListEntry& entry, int endpointStage, bool forceBearerAuth) {
-    const QString baseUrl = normalizeBaseUrl(entry.jiraUrl);
+    const QString baseUrl = normalizeBaseUrl(entry.serverUrl);
     if (baseUrl.isEmpty()) {
         const QString msg = tr("Jira Server URL is empty.");
         setStatusMessage(msg);
@@ -509,9 +509,9 @@ void IssueTrackerService::fetchJiraIssues(const TodoListEntry& entry, int endpoi
     startSyncOperation();
     setStatusMessage(tr("Syncing issues from Jira..."));
 
-    const QString jql = entry.jiraJql.trimmed().isEmpty()
+    const QString jql = entry.remoteQuery.trimmed().isEmpty()
         ? QStringLiteral("assignee = currentUser() AND resolution = Unresolved ORDER BY id ASC")
-        : entry.jiraJql.trimmed();
+        : entry.remoteQuery.trimmed();
 
     const bool isCloud = baseUrl.contains(QStringLiteral(".atlassian.net"), Qt::CaseInsensitive);
     // Stage 0: /rest/api/3/search/jql on Cloud, /rest/api/2/search on Server/DC
@@ -565,7 +565,7 @@ void IssueTrackerService::fetchJiraPage(const TodoListEntry& entry,
                 m_jiraBearerTokens.remove(entry.id);
             }
             if (state->paginator.pagesFetched() == 0) {
-                if (!forceBearerAuth && !entry.jiraUser.trimmed().isEmpty() && (httpStatus == 401 || httpStatus == 403 || seraphAuthFailed)) {
+                if (!forceBearerAuth && !entry.serverUser.trimmed().isEmpty() && (httpStatus == 401 || httpStatus == 403 || seraphAuthFailed)) {
                     endSyncOperation();
                     fetchJiraIssues(entry, endpointStage, true);
                     return;
@@ -673,7 +673,7 @@ void IssueTrackerService::fetchJiraPriorities(const QString& baseUrl, const Todo
         const QByteArray seraphReason = reply->rawHeader("X-Seraph-Loginreason");
         const bool seraphAuthFailed = seraphReason.contains("AUTHENTICATED_FAILED") || seraphReason.contains("AUTHENTICATION_DENIED");
         if (reply->error() != QNetworkReply::NoError || seraphAuthFailed) {
-            if (!tempEntry.jiraUser.trimmed().isEmpty() && (httpStatus == 401 || httpStatus == 403 || seraphAuthFailed)) {
+            if (!tempEntry.serverUser.trimmed().isEmpty() && (httpStatus == 401 || httpStatus == 403 || seraphAuthFailed)) {
                 // Retry with Bearer token (Jira Server/DC PAT)
                 QNetworkRequest bearerReq(QUrl(baseUrl + QStringLiteral("/rest/api/2/priority")));
                 applyAuthHeader(bearerReq, tempEntry, true);
@@ -728,7 +728,7 @@ void IssueTrackerService::fetchJiraStatuses(const QString& baseUrl, const TodoLi
         const QByteArray seraphReason = reply->rawHeader("X-Seraph-Loginreason");
         const bool seraphAuthFailed = seraphReason.contains("AUTHENTICATED_FAILED") || seraphReason.contains("AUTHENTICATION_DENIED");
         if (reply->error() != QNetworkReply::NoError || seraphAuthFailed) {
-            if (!tempEntry.jiraUser.trimmed().isEmpty() && (httpStatus == 401 || httpStatus == 403 || seraphAuthFailed)) {
+            if (!tempEntry.serverUser.trimmed().isEmpty() && (httpStatus == 401 || httpStatus == 403 || seraphAuthFailed)) {
                 // Retry with Bearer token (Jira Server/DC PAT)
                 QNetworkRequest bearerReq(QUrl(baseUrl + QStringLiteral("/rest/api/2/status")));
                 applyAuthHeader(bearerReq, tempEntry, true);
@@ -791,7 +791,7 @@ void IssueTrackerService::postJiraWorklog(const TodoListEntry& listEntry,
             if (effectiveBearer) {
                 m_jiraBearerTokens.remove(listEntry.id);
             }
-            if (!effectiveBearer && !listEntry.jiraUser.trimmed().isEmpty() && authErr) {
+            if (!effectiveBearer && !listEntry.serverUser.trimmed().isEmpty() && authErr) {
                 postWorklog(listEntry, taskId, activityLogId, issueKey, startTimeUtc, runtimeSeconds, true);
                 return;
             }
@@ -849,7 +849,7 @@ void IssueTrackerService::updateJiraDescription(const TodoListEntry& listEntry,
             if (forceBearerAuth) {
                 m_jiraBearerTokens.remove(listEntry.id);
             }
-            if (!forceBearerAuth && !listEntry.jiraUser.trimmed().isEmpty() && authErr) {
+            if (!forceBearerAuth && !listEntry.serverUser.trimmed().isEmpty() && authErr) {
                 updateIssueDescription(listEntry, issueKey, markdownDetails, true, useV2Fallback);
                 return;
             }
@@ -894,7 +894,7 @@ void IssueTrackerService::updateJiraStatusRemote(const TodoListEntry& listEntry,
             if (forceBearerAuth) {
                 m_jiraBearerTokens.remove(listEntry.id);
             }
-            if (!forceBearerAuth && !listEntry.jiraUser.trimmed().isEmpty() && authErr) {
+            if (!forceBearerAuth && !listEntry.serverUser.trimmed().isEmpty() && authErr) {
                 updateIssueStatusRemote(listEntry, issueKey, done, localStatus, true);
                 return;
             }
@@ -967,7 +967,7 @@ void IssueTrackerService::postJiraComment(const TodoListEntry& listEntry,
             if (forceBearerAuth) {
                 m_jiraBearerTokens.remove(listEntry.id);
             }
-            if (!forceBearerAuth && !listEntry.jiraUser.trimmed().isEmpty() && authErr) {
+            if (!forceBearerAuth && !listEntry.serverUser.trimmed().isEmpty() && authErr) {
                 postIssueComment(listEntry, issueKey, markdownComment, true, useV2Fallback);
                 return;
             }
@@ -987,7 +987,7 @@ void IssueTrackerService::postJiraComment(const TodoListEntry& listEntry,
 }
 
 QUrl IssueTrackerService::buildJiraBrowserUrl(const TodoListEntry& listEntry, const QString& issueKey) {
-    const QString baseUrl = normalizeBaseUrl(listEntry.jiraUrl);
+    const QString baseUrl = normalizeBaseUrl(listEntry.serverUrl);
     const QString key = issueKey.trimmed();
     if (!baseUrl.isEmpty() && !key.isEmpty()) {
         return QUrl(baseUrl + QStringLiteral("/browse/") + key);

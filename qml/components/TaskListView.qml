@@ -54,7 +54,7 @@ Item {
         taskDetailsDialog.openForTask(
             listRoot.taskView,
             proxyRow,
-            info.jiraKey !== "" ? info.jiraKey : info.description,
+            info.remoteKey !== "" ? info.remoteKey : info.description,
             info.status,
             info.details,
             info.comments,
@@ -328,11 +328,11 @@ Item {
                     // Second click of a double-click: keep the active task (and a running timer).
                     pendingActivation.stop()
                     app.markTaskViewed(listRoot.taskView, index)
-                    const webUrl = app.getTaskBrowserUrl(listId, jiraKey, description).toString()
+                    const webUrl = app.getTaskBrowserUrl(listId, remoteKey, description).toString()
                     taskDetailsDialog.openForTask(
                         listRoot.taskView,
                         index,
-                        jiraKey !== "" ? jiraKey : description,
+                        remoteKey !== "" ? remoteKey : description,
                         taskStatus,
                         details,
                         comments,

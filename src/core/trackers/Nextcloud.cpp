@@ -108,7 +108,7 @@ void renameXmlEscapedNextcloudKeys(const QString& listId) {
     DatabaseManager& db = DatabaseManager::instance();
     for (const bool done : {false, true}) {
         for (const TxtTask& t : db.loadTasks(listId, done)) {
-            const QString key = t.jiraKey();
+            const QString key = t.remoteKey();
             if (!key.startsWith(QStringLiteral("NC#")) || !key.contains(escapedCr)) continue;
             db.renameRemoteIssueKey(listId, key, QString(key).remove(escapedCr).trimmed());
         }
@@ -252,7 +252,7 @@ QVariantList IssueTrackerService::parseNextcloudStatuses(const QVariantMap& exis
 }
 
 void IssueTrackerService::fetchNextcloudTasks(const TodoListEntry& entry) {
-    QString urlStr = entry.jiraUrl.trimmed();
+    QString urlStr = entry.serverUrl.trimmed();
     if (urlStr.isEmpty()) {
         const QString msg = tr("Nextcloud CalDAV URL is empty.");
         setStatusMessage(msg);
@@ -265,8 +265,8 @@ void IssueTrackerService::fetchNextcloudTasks(const TodoListEntry& entry) {
 
     if (!urlStr.contains(QStringLiteral("/dav/calendars/")) && !urlStr.endsWith(QStringLiteral(".ics"))) {
         QString base = normalizeBaseUrl(urlStr);
-        const QString user = entry.jiraUser.trimmed();
-        const QString cal = entry.jiraJql.trimmed().isEmpty() ? QStringLiteral("tasks") : entry.jiraJql.trimmed();
+        const QString user = entry.serverUser.trimmed();
+        const QString cal = entry.remoteQuery.trimmed().isEmpty() ? QStringLiteral("tasks") : entry.remoteQuery.trimmed();
         if (!user.isEmpty()) {
             urlStr = base + QStringLiteral("/remote.php/dav/calendars/%1/%2/").arg(user, cal);
         }
@@ -397,7 +397,7 @@ void IssueTrackerService::postNextcloudWorklog(const TodoListEntry& listEntry, q
     if (uid.isEmpty()) return;
 
     const quint32 minutes = qMax(1U, (runtimeSeconds + 30U) / 60U);
-    QString calUrl = listEntry.jiraUrl.trimmed();
+    QString calUrl = listEntry.serverUrl.trimmed();
     if (!calUrl.endsWith(QLatin1Char('/')) && !calUrl.endsWith(QStringLiteral(".ics"))) calUrl += QLatin1Char('/');
     const QString itemUrl = calUrl.endsWith(QStringLiteral(".ics")) ? calUrl : (calUrl + uid + QStringLiteral(".ics"));
 
@@ -455,7 +455,7 @@ void IssueTrackerService::updateNextcloudDescription(const TodoListEntry& listEn
     if (uid.contains(QLatin1Char('#'))) uid = uid.split(QLatin1Char('#')).last();
     if (uid.isEmpty()) return;
 
-    QString calUrl = listEntry.jiraUrl.trimmed();
+    QString calUrl = listEntry.serverUrl.trimmed();
     if (!calUrl.endsWith(QLatin1Char('/')) && !calUrl.endsWith(QStringLiteral(".ics"))) calUrl += QLatin1Char('/');
     const QString itemUrl = calUrl.endsWith(QStringLiteral(".ics")) ? calUrl : (calUrl + uid + QStringLiteral(".ics"));
 
@@ -518,7 +518,7 @@ void IssueTrackerService::updateNextcloudStatusRemote(const TodoListEntry& listE
     if (uid.contains(QLatin1Char('#'))) uid = uid.split(QLatin1Char('#')).last();
     if (uid.isEmpty()) return;
 
-    QString calUrl = listEntry.jiraUrl.trimmed();
+    QString calUrl = listEntry.serverUrl.trimmed();
     if (!calUrl.endsWith(QLatin1Char('/')) && !calUrl.endsWith(QStringLiteral(".ics"))) calUrl += QLatin1Char('/');
     const QString itemUrl = calUrl.endsWith(QStringLiteral(".ics")) ? calUrl : (calUrl + uid + QStringLiteral(".ics"));
 
@@ -596,7 +596,7 @@ void IssueTrackerService::postNextcloudComment(const TodoListEntry& listEntry, c
     if (uid.contains(QLatin1Char('#'))) uid = uid.split(QLatin1Char('#')).last();
     if (uid.isEmpty()) return;
 
-    QString calUrl = listEntry.jiraUrl.trimmed();
+    QString calUrl = listEntry.serverUrl.trimmed();
     if (!calUrl.endsWith(QLatin1Char('/')) && !calUrl.endsWith(QStringLiteral(".ics"))) calUrl += QLatin1Char('/');
     const QString itemUrl = calUrl.endsWith(QStringLiteral(".ics")) ? calUrl : (calUrl + uid + QStringLiteral(".ics"));
 
@@ -643,7 +643,7 @@ void IssueTrackerService::postNextcloudComment(const TodoListEntry& listEntry, c
 }
 
 QUrl IssueTrackerService::buildNextcloudBrowserUrl(const TodoListEntry& listEntry, const QString& /*issueKey*/) {
-    const QString baseUrl = normalizeBaseUrl(listEntry.jiraUrl);
+    const QString baseUrl = normalizeBaseUrl(listEntry.serverUrl);
     if (!baseUrl.isEmpty()) {
         return QUrl(baseUrl + QStringLiteral("/apps/tasks/"));
     }

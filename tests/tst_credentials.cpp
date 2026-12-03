@@ -68,7 +68,7 @@ gofi::TodoListEntry trackerEntry(const QString& id, const QString& token) {
     entry.id = id;
     entry.name = QStringLiteral("Tracker %1").arg(id);
     entry.provider = QStringLiteral("GitHub");
-    entry.jiraUrl = QStringLiteral("https://example.invalid");
+    entry.serverUrl = QStringLiteral("https://example.invalid");
     entry.apiToken = token;
     return entry;
 }
@@ -423,7 +423,7 @@ private slots:
                 entry.id = listId;
                 entry.name = QStringLiteral("Tracker");
                 entry.provider = QStringLiteral("GitHub");
-                entry.jiraUrl = QStringLiteral("https://example.invalid");
+                entry.serverUrl = QStringLiteral("https://example.invalid");
                 entry.apiToken = token;
                 db.saveList(entry, 0);
                 db.close();
@@ -542,7 +542,7 @@ private slots:
             entry.id = listId;
             entry.name = QStringLiteral("Tracker");
             entry.provider = QStringLiteral("GitHub");
-            entry.jiraUrl = QStringLiteral("https://example.invalid");
+            entry.serverUrl = QStringLiteral("https://example.invalid");
             entry.apiToken = token;
             return entry;
         };
@@ -653,7 +653,7 @@ private slots:
             entry.id = listId;
             entry.name = QStringLiteral("Tracker");
             entry.provider = QStringLiteral("GitHub");
-            entry.jiraUrl = QStringLiteral("https://example.invalid");
+            entry.serverUrl = QStringLiteral("https://example.invalid");
             db.saveList(entry, 0);
             {
                 QFile f(credsPath);
@@ -814,7 +814,7 @@ private slots:
         entry.id = listId;
         entry.name = QStringLiteral("Failed Remove");
         entry.provider = QStringLiteral("GitHub");
-        entry.jiraUrl = QStringLiteral("https://example.invalid");
+        entry.serverUrl = QStringLiteral("https://example.invalid");
         entry.apiToken = QStringLiteral("pat_keep_me");
         QVERIFY(db.saveList(entry, 0));
         QCOMPARE(store.loadToken(listId), QStringLiteral("pat_keep_me"));
@@ -848,7 +848,7 @@ private slots:
         entry.id = QStringLiteral("cs_failed_save_list");
         entry.name = QStringLiteral("Failed Save");
         entry.provider = QStringLiteral("GitHub");
-        entry.jiraUrl = QStringLiteral("https://example.invalid");
+        entry.serverUrl = QStringLiteral("https://example.invalid");
         entry.apiToken = QStringLiteral("pat_original");
         QVERIFY(db.saveList(entry, 0));
 
@@ -917,7 +917,7 @@ private slots:
         entry.id = listId;
         entry.name = QStringLiteral("Orphan Test List");
         entry.provider = QStringLiteral("GitHub");
-        entry.jiraUrl = QStringLiteral("https://example.invalid");
+        entry.serverUrl = QStringLiteral("https://example.invalid");
         entry.apiToken = QStringLiteral("pat_orphan_secret");
         QVERIFY(db.saveList(entry, 0));
         db.close();
@@ -1077,8 +1077,8 @@ private slots:
         auto& db = DatabaseManager::instance();
         QVERIFY(db.initialize(dbPath));
         gofi::TodoListEntry entry = trackerEntry(QStringLiteral("cs_waitsync_list"), QStringLiteral("pat_waitsync_secret"));
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
-        entry.jiraJql = QStringLiteral("owner/repo");
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+        entry.remoteQuery = QStringLiteral("owner/repo");
         QVERIFY(db.saveList(entry, 0));
         db.close();
 

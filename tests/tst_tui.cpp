@@ -160,14 +160,14 @@ private slots:
         AppController ctrl(QString(), m_testSandbox.filePath(QStringLiteral("tui_links.db")));
         const QString listId = ctrl.listManager()->addList(QStringLiteral("Links"));
         TxtTask task = TxtTask::fromSimpleTxt(QStringLiteral("LNK-1 Main"), false, false);
-        task.setJiraKey(QStringLiteral("LNK-1"));
+        task.setRemoteKey(QStringLiteral("LNK-1"));
         QVERIFY(DatabaseManager::instance().insertTask(listId, task, 0) > 0);
         QVERIFY(DatabaseManager::instance().tasks().setRemoteIssueLinks(listId, QStringLiteral("LNK-1"), {
             QVariantMap{{"kind", "link"}, {"relation", "is blocked by"}, {"key", "OPS-7"}, {"summary", "Firewall"}, {"status", "To Do"}},
             QVariantMap{{"kind", "parent"}, {"relation", ""}, {"key", "LNK-100"}, {"summary", "Epic"}, {"status", ""}}}));
         ctrl.selectListById(listId);
         while (ctrl.todoProxyModel()->rowCount() > 1) QVERIFY(ctrl.removeTask(AppController::TodoView, 1));
-        QCOMPARE(ctrl.todoProxyModel()->data(ctrl.todoProxyModel()->index(0, 0), TaskStoreModel::JiraKeyRole).toString(),
+        QCOMPARE(ctrl.todoProxyModel()->data(ctrl.todoProxyModel()->index(0, 0), TaskStoreModel::RemoteKeyRole).toString(),
                  QStringLiteral("LNK-1"));
 
         TuiTaskListView view(&ctrl);
@@ -398,8 +398,8 @@ private slots:
         QVariantMap cfg{
             {QStringLiteral("name"), QStringLiteral("KB68 Jira")},
             {QStringLiteral("provider"), QStringLiteral("Jira")},
-            {QStringLiteral("jiraUrl"), QStringLiteral("http://127.0.0.1:9")},
-            {QStringLiteral("jiraUser"), QStringLiteral("user@example.com")},
+            {QStringLiteral("serverUrl"), QStringLiteral("http://127.0.0.1:9")},
+            {QStringLiteral("serverUser"), QStringLiteral("user@example.com")},
             {QStringLiteral("apiToken"), secret}
         };
         const QString listId = ctrl.listManager()->saveListConfig(cfg, QStringLiteral("keep"));

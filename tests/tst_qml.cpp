@@ -466,7 +466,7 @@ private slots:
         AppController controller(QString(), dbPath);
         const QString listId = controller.listManager()->addList(QStringLiteral("Links"));
         TxtTask task = TxtTask::fromSimpleTxt(QStringLiteral("LNK-1 Main"), false, false);
-        task.setJiraKey(QStringLiteral("LNK-1"));
+        task.setRemoteKey(QStringLiteral("LNK-1"));
         const qint64 id = DatabaseManager::instance().insertTask(listId, task, 0);
         QVERIFY(id > 0);
         QVERIFY(DatabaseManager::instance().tasks().setRemoteIssueLinks(listId, QStringLiteral("LNK-1"), {

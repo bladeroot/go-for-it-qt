@@ -193,10 +193,10 @@ ListEditKeyResult TuiListManagerView::handleEditKey(const QByteArray& seq, QStri
         }
         // Text fields (0, 2, 3, 4, 5)
         if (m_listEditRow == 0) editInitialValue = m_editingListCfg.value(QStringLiteral("name")).toString();
-        else if (m_listEditRow == 2) editInitialValue = m_editingListCfg.value(QStringLiteral("jiraUrl")).toString();
-        else if (m_listEditRow == 3) editInitialValue = m_editingListCfg.value(QStringLiteral("jiraUser")).toString();
+        else if (m_listEditRow == 2) editInitialValue = m_editingListCfg.value(QStringLiteral("serverUrl")).toString();
+        else if (m_listEditRow == 3) editInitialValue = m_editingListCfg.value(QStringLiteral("serverUser")).toString();
         else if (m_listEditRow == 4) editInitialValue.clear();
-        else if (m_listEditRow == 5) editInitialValue = m_editingListCfg.value(QStringLiteral("jiraJql")).toString();
+        else if (m_listEditRow == 5) editInitialValue = m_editingListCfg.value(QStringLiteral("remoteQuery")).toString();
         return ListEditKeyResult::EditField;
     }
     return ListEditKeyResult::Handled;
@@ -204,12 +204,12 @@ ListEditKeyResult TuiListManagerView::handleEditKey(const QByteArray& seq, QStri
 
 void TuiListManagerView::applyFieldEdit(const QString& text) {
     if (m_listEditRow == 0) m_editingListCfg[QStringLiteral("name")] = text;
-    else if (m_listEditRow == 2) m_editingListCfg[QStringLiteral("jiraUrl")] = text;
-    else if (m_listEditRow == 3) m_editingListCfg[QStringLiteral("jiraUser")] = text;
+    else if (m_listEditRow == 2) m_editingListCfg[QStringLiteral("serverUrl")] = text;
+    else if (m_listEditRow == 3) m_editingListCfg[QStringLiteral("serverUser")] = text;
     else if (m_listEditRow == 4) {
         if (!text.isEmpty()) m_editingListCfg[QStringLiteral("apiToken")] = text;
     }
-    else if (m_listEditRow == 5) m_editingListCfg[QStringLiteral("jiraJql")] = text;
+    else if (m_listEditRow == 5) m_editingListCfg[QStringLiteral("remoteQuery")] = text;
 }
 
 QString TuiListManagerView::renderPicker(int bodyRows, int cols) const {
@@ -269,10 +269,10 @@ QString TuiListManagerView::renderEdit(int bodyRows, int cols) const {
     const QStringList editItems = {
         QCoreApplication::translate("TuiApp", "1. List Name                    : %1").arg(m_editingListCfg.value(QStringLiteral("name")).toString()),
         QCoreApplication::translate("TuiApp", "2. Provider (Enter to cycle)    : [%1] (SQLite / Jira / YouTrack / GitHub / GitLab)").arg(prov),
-        QCoreApplication::translate("TuiApp", "3. Server URL                   : %1").arg(m_editingListCfg.value(QStringLiteral("jiraUrl")).toString()),
-        QCoreApplication::translate("TuiApp", "4. Jira Email / Username        : %1").arg(m_editingListCfg.value(QStringLiteral("jiraUser")).toString()),
+        QCoreApplication::translate("TuiApp", "3. Server URL                   : %1").arg(m_editingListCfg.value(QStringLiteral("serverUrl")).toString()),
+        QCoreApplication::translate("TuiApp", "4. Jira Email / Username        : %1").arg(m_editingListCfg.value(QStringLiteral("serverUser")).toString()),
         QCoreApplication::translate("TuiApp", "5. API Token / Permanent Token  : %1").arg(tokenMasked),
-        QCoreApplication::translate("TuiApp", "6. JQL / Search Query           : %1").arg(m_editingListCfg.value(QStringLiteral("jiraJql")).toString()),
+        QCoreApplication::translate("TuiApp", "6. JQL / Search Query           : %1").arg(m_editingListCfg.value(QStringLiteral("remoteQuery")).toString()),
         QCoreApplication::translate("TuiApp", "7. Auto-log Pomodoro Worklog    : %1").arg(m_editingListCfg.value(QStringLiteral("autoWorklog"), true).toBool() ? onStr : offStr),
         QCoreApplication::translate("TuiApp", "8. Sync Status Back to Tracker  : %1").arg(m_editingListCfg.value(QStringLiteral("syncStatusToRemote"), false).toBool() ? onStr : offStr),
         QCoreApplication::translate("TuiApp", "9. >>> [ SAVE & ACTIVATE LIST ] <<<")

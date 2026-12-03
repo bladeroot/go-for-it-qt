@@ -16,7 +16,7 @@ namespace gofi {
 // Task ids are opaque strings; the old numeric REST v2 ids are rejected and are translated
 // with /api/v1/id_mappings. Lists are paginated with `cursor` / `next_cursor`.
 static QString todoistApiBase(const TodoListEntry& entry) {
-    QString base = entry.jiraUrl.trimmed();
+    QString base = entry.serverUrl.trimmed();
     if (base.isEmpty()) base = QStringLiteral("https://api.todoist.com");
     if (!base.startsWith(QStringLiteral("http://"), Qt::CaseInsensitive)
         && !base.startsWith(QStringLiteral("https://"), Qt::CaseInsensitive)) {
@@ -140,7 +140,7 @@ void IssueTrackerService::fetchTodoistTasks(const TodoListEntry& entry) {
     // The list query keeps its REST v2 form ("filter=today | overdue", "project_id=…", or a bare
     // filter such as "today"): a filter goes to /tasks/filter?query=…, other parameters to /tasks.
     auto state = std::make_shared<TodoistSyncState>();
-    QString queryStr = entry.jiraJql.trimmed();
+    QString queryStr = entry.remoteQuery.trimmed();
     if (queryStr.startsWith(QLatin1Char('?'))) queryStr.remove(0, 1);
     const QUrlQuery given(queryStr);
     if (!queryStr.isEmpty() && !queryStr.contains(QLatin1Char('='))) {
@@ -187,8 +187,8 @@ void IssueTrackerService::migrateTodoistIds(const TodoListEntry& entry,
     const QStringList untranslatable = todoistUntranslatableIds(entry.id);
     for (const bool doneTasks : {false, true}) {
         for (const TxtTask& t : db.loadTasks(entry.id, doneTasks)) {
-            const QString id = todoistTaskId(t.jiraKey());
-            if (t.jiraKey().startsWith(QStringLiteral("TD#")) && isLegacyTodoistId(id) && !legacyTaskIds.contains(id)
+            const QString id = todoistTaskId(t.remoteKey());
+            if (t.remoteKey().startsWith(QStringLiteral("TD#")) && isLegacyTodoistId(id) && !legacyTaskIds.contains(id)
                 && !untranslatable.contains(id)) {
                 legacyTaskIds.append(id);
             }

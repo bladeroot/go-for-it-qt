@@ -14,7 +14,7 @@ struct ActivityRecord {
     QString listId;
     QString listName;
     qint64 taskId = -1;
-    QString jiraKey;
+    QString remoteKey;
     QString taskDescription;
     QDateTime startTimeUtc;
     quint32 runtimeSeconds = 0;
@@ -32,7 +32,7 @@ public:
     qint64 insertActivityLog(const QString& listId,
                              const QString& listName,
                              qint64 taskId,
-                             const QString& jiraKey,
+                             const QString& remoteKey,
                              const QString& taskDescription,
                              const QDateTime& startTimeUtc,
                              quint32 runtimeSeconds,

@@ -170,7 +170,7 @@ QString TuiDashboardView::render(int bodyRows, int cols) {
     } else {
         for (const QVariant& tv : tasks) {
             const QVariantMap tm = tv.toMap();
-            const QString key = tm.value(QStringLiteral("jiraKey")).toString();
+            const QString key = tm.value(QStringLiteral("remoteKey")).toString();
             const QString badge = !key.isEmpty() ? QStringLiteral("[%1] ").arg(key) : QString();
             lines.append(QStringLiteral("  • %1%2 (%3, %4 sessions)")
                 .arg(badge,

@@ -15,7 +15,7 @@ ItemDelegate {
     required property string priorityString
     required property int duration
     required property int timerValue
-    required property string jiraKey
+    required property string remoteKey
     required property string details
     required property var comments
     required property bool isViewed
@@ -27,7 +27,7 @@ ItemDelegate {
     required property bool isDueToday
     required property bool isDueThisWeek
 
-    readonly property url browserUrl: app.getTaskBrowserUrl(rowDelegate.listId, rowDelegate.jiraKey, rowDelegate.description)
+    readonly property url browserUrl: app.getTaskBrowserUrl(rowDelegate.listId, rowDelegate.remoteKey, rowDelegate.description)
 
     property int totalCount: 0
     property int taskView: 0  // AppController.TaskView

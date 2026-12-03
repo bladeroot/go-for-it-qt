@@ -81,9 +81,9 @@ static TodoListEntry todoistEntry(const QTcpServer& server, const QString& id, c
     entry.id = id;
     entry.name = id;
     entry.provider = QStringLiteral("Todoist");
-    entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+    entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
     entry.apiToken = QStringLiteral("token");
-    entry.jiraJql = query;
+    entry.remoteQuery = query;
     return entry;
 }
 
@@ -134,12 +134,12 @@ private:
         entry.id = listId;
         entry.name = listId;
         entry.provider = QStringLiteral("YouTrack");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
         entry.apiToken = QStringLiteral("token");
         if (!db.saveList(entry, 0)) return {};
         for (int n = 1; n <= 150; ++n) {
             TxtTask t = TxtTask::fromSimpleTxt(QStringLiteral("Issue %1").arg(n), false, false);
-            t.setJiraKey(QStringLiteral("YT-%1").arg(n));
+            t.setRemoteKey(QStringLiteral("YT-%1").arg(n));
             if (db.insertTask(entry.id, t, n - 1) < 0) return {};
         }
 
@@ -148,7 +148,7 @@ private:
         if (!QTest::qWaitFor([&svc]() { return !svc.isSyncing(); }, 5000)) return {};
 
         QSet<QString> openKeys;
-        for (const TxtTask& t : db.loadTasks(entry.id, false)) openKeys.insert(t.jiraKey());
+        for (const TxtTask& t : db.loadTasks(entry.id, false)) openKeys.insert(t.remoteKey());
         server.close();
         db.close();
         return openKeys;
@@ -302,7 +302,7 @@ private slots:
             entry.id = QStringLiteral("list_%1").arg(providerName);
             entry.name = QStringLiteral("%1 List").arg(providerName);
             entry.provider = providerName;
-            entry.jiraUrl = QStringLiteral("https://example.com");
+            entry.serverUrl = QStringLiteral("https://example.com");
             entry.apiToken = QStringLiteral("secret");
             QVERIFY(db.saveList(entry, 0));
 
@@ -311,15 +311,15 @@ private slots:
             const QString k3 = QStringLiteral("%1-KEY-3").arg(providerName);
 
             TxtTask t1 = TxtTask::fromSimpleTxt(QStringLiteral("Task 1"), false, false);
-            t1.setJiraKey(k1);
+            t1.setRemoteKey(k1);
             QVERIFY(db.insertTask(entry.id, t1, 0) >= 0);
 
             TxtTask t2 = TxtTask::fromSimpleTxt(QStringLiteral("Task 2"), false, false);
-            t2.setJiraKey(k2);
+            t2.setRemoteKey(k2);
             QVERIFY(db.insertTask(entry.id, t2, 1) >= 0);
 
             TxtTask t3 = TxtTask::fromSimpleTxt(QStringLiteral("Task 3"), false, false);
-            t3.setJiraKey(k3);
+            t3.setRemoteKey(k3);
             QVERIFY(db.insertTask(entry.id, t3, 2) >= 0);
 
             QCOMPARE(db.loadTasks(entry.id, false).size(), 3);
@@ -382,7 +382,7 @@ private slots:
         IssueTrackerService svc;
         auto taskFor = [&](const QString& listId, const QString& key) {
             for (const TxtTask& t : db.loadTasks(listId, false)) {
-                if (t.jiraKey() == key) return t;
+                if (t.remoteKey() == key) return t;
             }
             return TxtTask();
         };
@@ -391,7 +391,7 @@ private slots:
             entry.id = QStringLiteral("kb146_%1").arg(provider.toLower());
             entry.name = provider;
             entry.provider = provider;
-            entry.jiraUrl = QStringLiteral("https://example.com");
+            entry.serverUrl = QStringLiteral("https://example.com");
             [&] { QVERIFY(db.saveList(entry, 0)); }();
             return entry;
         };
@@ -689,7 +689,7 @@ private slots:
         QCOMPARE(fake.requests, (QStringList{QStringLiteral("GET /api/v1/tasks?limit=200"),
                                              QStringLiteral("GET /api/v1/tasks?limit=200&cursor=page-2")}));
         QStringList keys;
-        for (const TxtTask& t : db.loadTasks(entry.id, false)) keys << t.jiraKey();
+        for (const TxtTask& t : db.loadTasks(entry.id, false)) keys << t.remoteKey();
         keys.sort();
         QCOMPARE(keys, (QStringList{QStringLiteral("TD#6XGgmFVcrG5RRjVr"), QStringLiteral("TD#6XGgmFVcrG5RRjVs")}));
 
@@ -762,7 +762,7 @@ private slots:
         const TodoListEntry entry = todoistEntry(server, QStringLiteral("kb151_ids"), QStringLiteral("project_id=2203306141"));
         QVERIFY(db.saveList(entry, 0));
         TxtTask old = TxtTask::fromSimpleTxt(QStringLiteral("TD#7723910 Refactor database migration"), false, false);
-        old.setJiraKey(QStringLiteral("TD#7723910"));
+        old.setRemoteKey(QStringLiteral("TD#7723910"));
         const qint64 rowId = db.insertTask(entry.id, old, 0);
         QVERIFY(rowId >= 0);
 
@@ -775,7 +775,7 @@ private slots:
 
         const QVector<TxtTask> open = db.loadTasks(entry.id, false);
         QCOMPARE(open.size(), 1);
-        QCOMPARE(open.first().jiraKey(), QStringLiteral("TD#6Xnew1"));
+        QCOMPARE(open.first().remoteKey(), QStringLiteral("TD#6Xnew1"));
         QCOMPARE(open.first().id(), rowId);  // same row, not a new task
         QCOMPARE(db.loadTasks(entry.id, true).size(), 0);
         DatabaseManager::instance().close();
@@ -802,7 +802,7 @@ private slots:
         QVERIFY(db.saveList(entry, 0));
         for (const QString& id : {QStringLiteral("111"), QStringLiteral("222")}) {
             TxtTask old = TxtTask::fromSimpleTxt(QStringLiteral("TD#%1 Old task %1").arg(id), false, false);
-            old.setJiraKey(QStringLiteral("TD#") + id);
+            old.setRemoteKey(QStringLiteral("TD#") + id);
             QVERIFY(db.insertTask(entry.id, old, 0) >= 0);
         }
 
@@ -812,7 +812,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!svc.isSyncing(), 10000);
         QVERIFY(failSpy.isEmpty());
         QCOMPARE(db.loadTasks(entry.id, true).size(), 1);
-        QCOMPARE(db.loadTasks(entry.id, true).first().jiraKey(), QStringLiteral("TD#222"));
+        QCOMPARE(db.loadTasks(entry.id, true).first().remoteKey(), QStringLiteral("TD#222"));
 
         fake.requests.clear();
         svc.syncListIssues(entry);
@@ -837,7 +837,7 @@ private slots:
         const TodoListEntry entry = todoistEntry(server, QStringLiteral("kb151_idfail"));
         QVERIFY(db.saveList(entry, 0));
         TxtTask old = TxtTask::fromSimpleTxt(QStringLiteral("TD#555 Old task"), false, false);
-        old.setJiraKey(QStringLiteral("TD#555"));
+        old.setRemoteKey(QStringLiteral("TD#555"));
         QVERIFY(db.insertTask(entry.id, old, 0) >= 0);
 
         IssueTrackerService svc;
@@ -847,7 +847,7 @@ private slots:
         QCOMPARE(failSpy.size(), 1);
         QVERIFY(!fake.requests.contains(QStringLiteral("GET /api/v1/tasks?limit=200")));
         QCOMPARE(db.loadTasks(entry.id, false).size(), 1);
-        QCOMPARE(db.loadTasks(entry.id, false).first().jiraKey(), QStringLiteral("TD#555"));
+        QCOMPARE(db.loadTasks(entry.id, false).first().remoteKey(), QStringLiteral("TD#555"));
         DatabaseManager::instance().close();
         server.close();
     }
@@ -919,7 +919,7 @@ private slots:
     void testBuildIssueBrowserUrl() {
         TodoListEntry ghEntry;
         ghEntry.provider = QStringLiteral("GitHub");
-        ghEntry.jiraUrl = QStringLiteral("https://github.com");
+        ghEntry.serverUrl = QStringLiteral("https://github.com");
 
         // GitHub PR with owner/repo in key
         const QUrl ghPrUrl = IssueTrackerService::buildIssueBrowserUrl(ghEntry, QStringLiteral("PR#myorg/myrepo#42"));
@@ -929,21 +929,21 @@ private slots:
         const QUrl ghIssueUrl = IssueTrackerService::buildIssueBrowserUrl(ghEntry, QStringLiteral("GH#myorg/myrepo#108"));
         QCOMPARE(ghIssueUrl.toString(), QStringLiteral("https://github.com/myorg/myrepo/issues/108"));
 
-        // GitHub with repo in jiraJql
-        ghEntry.jiraJql = QStringLiteral("repo:myorg/customrepo");
+        // GitHub with repo in remoteQuery
+        ghEntry.remoteQuery = QStringLiteral("repo:myorg/customrepo");
         const QUrl ghJqlPrUrl = IssueTrackerService::buildIssueBrowserUrl(ghEntry, QStringLiteral("PR#77"));
         QCOMPARE(ghJqlPrUrl.toString(), QStringLiteral("https://github.com/myorg/customrepo/pull/77"));
 
         // GitHub Enterprise self-hosted
-        ghEntry.jiraUrl = QStringLiteral("https://ghe.mycorp.internal/api/v3");
-        ghEntry.jiraJql = QStringLiteral("");
+        ghEntry.serverUrl = QStringLiteral("https://ghe.mycorp.internal/api/v3");
+        ghEntry.remoteQuery = QStringLiteral("");
         const QUrl gheUrl = IssueTrackerService::buildIssueBrowserUrl(ghEntry, QStringLiteral("GH#corp/secret#999"));
         QCOMPARE(gheUrl.toString(), QStringLiteral("https://ghe.mycorp.internal/corp/secret/issues/999"));
 
         // GitLab MR
         TodoListEntry glEntry;
         glEntry.provider = QStringLiteral("GitLab");
-        glEntry.jiraUrl = QStringLiteral("https://gitlab.com");
+        glEntry.serverUrl = QStringLiteral("https://gitlab.com");
         const QUrl glMrUrl = IssueTrackerService::buildIssueBrowserUrl(glEntry, QStringLiteral("MR!mygroup/subproj!15"));
         QCOMPARE(glMrUrl.toString(), QStringLiteral("https://gitlab.com/mygroup/subproj/-/merge_requests/15"));
 
@@ -954,21 +954,21 @@ private slots:
         // Jira
         TodoListEntry jiraEntry;
         jiraEntry.provider = QStringLiteral("Jira");
-        jiraEntry.jiraUrl = QStringLiteral("https://mycompany.atlassian.net/");
-        const QUrl jiraUrl = IssueTrackerService::buildIssueBrowserUrl(jiraEntry, QStringLiteral("PROJ-456"));
-        QCOMPARE(jiraUrl.toString(), QStringLiteral("https://mycompany.atlassian.net/browse/PROJ-456"));
+        jiraEntry.serverUrl = QStringLiteral("https://mycompany.atlassian.net/");
+        const QUrl serverUrl = IssueTrackerService::buildIssueBrowserUrl(jiraEntry, QStringLiteral("PROJ-456"));
+        QCOMPARE(serverUrl.toString(), QStringLiteral("https://mycompany.atlassian.net/browse/PROJ-456"));
 
         // YouTrack
         TodoListEntry ytEntry;
         ytEntry.provider = QStringLiteral("YouTrack");
-        ytEntry.jiraUrl = QStringLiteral("https://company.youtrack.cloud");
+        ytEntry.serverUrl = QStringLiteral("https://company.youtrack.cloud");
         const QUrl ytUrl = IssueTrackerService::buildIssueBrowserUrl(ytEntry, QStringLiteral("DEV-789"));
         QCOMPARE(ytUrl.toString(), QStringLiteral("https://company.youtrack.cloud/issue/DEV-789"));
 
         // Redmine
         TodoListEntry rmEntry;
         rmEntry.provider = QStringLiteral("Redmine");
-        rmEntry.jiraUrl = QStringLiteral("https://redmine.org");
+        rmEntry.serverUrl = QStringLiteral("https://redmine.org");
         const QUrl rmUrl = IssueTrackerService::buildIssueBrowserUrl(rmEntry, QStringLiteral("RM#1234"));
         QCOMPARE(rmUrl.toString(), QStringLiteral("https://redmine.org/issues/1234"));
 
@@ -984,7 +984,7 @@ private slots:
         // Nextcloud
         TodoListEntry ncEntry;
         ncEntry.provider = QStringLiteral("Nextcloud");
-        ncEntry.jiraUrl = QStringLiteral("https://cloud.example.org");
+        ncEntry.serverUrl = QStringLiteral("https://cloud.example.org");
         const QUrl ncUrl = IssueTrackerService::buildIssueBrowserUrl(ncEntry, QStringLiteral("uid-abc"));
         QCOMPARE(ncUrl.toString(), QStringLiteral("https://cloud.example.org/apps/tasks/"));
 
@@ -1059,7 +1059,7 @@ private slots:
         entry.id = QStringLiteral("jira-custom-prio");
         entry.name = QStringLiteral("Jira Integration");
         entry.provider = QStringLiteral("Jira");
-        entry.jiraUrl = QStringLiteral("https://jira.example.com");
+        entry.serverUrl = QStringLiteral("https://jira.example.com");
         entry.priorityMapping = customJiraMapping;
 
         QVERIFY(db.saveList(entry, 0));
@@ -1137,8 +1137,8 @@ private slots:
         entry.id = QStringLiteral("jira_retry_test");
         entry.name = QStringLiteral("Jira Retry List");
         entry.provider = QStringLiteral("Jira");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(port);
-        entry.jiraUser = QStringLiteral("user@example.com");
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(port);
+        entry.serverUser = QStringLiteral("user@example.com");
         entry.apiToken = QStringLiteral("test_pat_token");
 
         QSignalSpy syncSpy(&svc, &IssueTrackerService::listIssuesSynced);
@@ -1164,18 +1164,18 @@ private slots:
         ghList.id = QStringLiteral("gh_reconcile");
         ghList.name = QStringLiteral("GitHub Reconcile");
         ghList.provider = QStringLiteral("GitHub");
-        ghList.jiraUrl = QStringLiteral("https://github.com");
+        ghList.serverUrl = QStringLiteral("https://github.com");
         ghList.apiToken = QStringLiteral("token");
-        ghList.jiraJql = QStringLiteral("repo:test/proj");
+        ghList.remoteQuery = QStringLiteral("repo:test/proj");
         QVERIFY(db.saveList(ghList, 0));
 
         // Insert two open remote tasks
         TxtTask t1 = TxtTask::fromSimpleTxt(QStringLiteral("Issue 1"), false, false);
-        t1.setJiraKey(QStringLiteral("TEST#test/proj#1"));
+        t1.setRemoteKey(QStringLiteral("TEST#test/proj#1"));
         QVERIFY(db.insertTask(ghList.id, t1, 0) >= 0);
 
         TxtTask t2 = TxtTask::fromSimpleTxt(QStringLiteral("Issue 2"), false, false);
-        t2.setJiraKey(QStringLiteral("TEST#test/proj#2"));
+        t2.setRemoteKey(QStringLiteral("TEST#test/proj#2"));
         QVERIFY(db.insertTask(ghList.id, t2, 1) >= 0);
 
         QCOMPARE(db.loadTasks(ghList.id, false).size(), 2);
@@ -1198,9 +1198,9 @@ private slots:
         const auto openTasks = db.loadTasks(ghList.id, false);
         const auto doneTasks = db.loadTasks(ghList.id, true);
         QCOMPARE(openTasks.size(), 1);
-        QCOMPARE(openTasks.first().jiraKey(), QStringLiteral("TEST#test/proj#2"));
+        QCOMPARE(openTasks.first().remoteKey(), QStringLiteral("TEST#test/proj#2"));
         QCOMPARE(doneTasks.size(), 1);
-        QCOMPARE(doneTasks.first().jiraKey(), QStringLiteral("TEST#test/proj#1"));
+        QCOMPARE(doneTasks.first().remoteKey(), QStringLiteral("TEST#test/proj#1"));
         QVERIFY(doneTasks.first().isDone());
         QCOMPARE(doneTasks.first().status(), QStringLiteral("done"));
         QCOMPARE(changesSpy.count(), 1);
@@ -1209,7 +1209,7 @@ private slots:
         {
             // Insert another task 3
             TxtTask t3 = TxtTask::fromSimpleTxt(QStringLiteral("Issue 3"), false, false);
-            t3.setJiraKey(QStringLiteral("TEST#test/proj#3"));
+            t3.setRemoteKey(QStringLiteral("TEST#test/proj#3"));
             QVERIFY(db.insertTask(ghList.id, t3, 2) >= 0);
 
             QVector<RemoteIssueItem> pageOf100;
@@ -1226,8 +1226,8 @@ private slots:
             bool hasItem2 = false;
             bool hasItem3 = false;
             for (const auto& t : remainingOpen) {
-                if (t.jiraKey() == QStringLiteral("TEST#test/proj#2")) hasItem2 = true;
-                if (t.jiraKey() == QStringLiteral("TEST#test/proj#3")) hasItem3 = true;
+                if (t.remoteKey() == QStringLiteral("TEST#test/proj#2")) hasItem2 = true;
+                if (t.remoteKey() == QStringLiteral("TEST#test/proj#3")) hasItem3 = true;
             }
             QVERIFY(hasItem2);
             QVERIFY(hasItem3);
@@ -1256,7 +1256,7 @@ private slots:
             // Verify existing local tasks were NOT closed
             bool hasItem2 = false;
             for (const auto& t : openAfterError) {
-                if (t.jiraKey() == QStringLiteral("TEST#test/proj#2")) hasItem2 = true;
+                if (t.remoteKey() == QStringLiteral("TEST#test/proj#2")) hasItem2 = true;
             }
             QVERIFY(hasItem2);
         }
@@ -1264,12 +1264,12 @@ private slots:
         // Test 4: Task with an active timer running is protected from remote reconciliation
         {
             TxtTask activeT = TxtTask::fromSimpleTxt(QStringLiteral("Active Timer Task"), false, false);
-            activeT.setJiraKey(QStringLiteral("TEST#test/proj#active"));
+            activeT.setRemoteKey(QStringLiteral("TEST#test/proj#active"));
             QVERIFY(db.insertTask(ghList.id, activeT, 3) >= 0);
 
-            svc.setActiveTaskChecker([](const QString& listId, const QString& jiraKey) {
+            svc.setActiveTaskChecker([](const QString& listId, const QString& remoteKey) {
                 Q_UNUSED(listId)
-                return jiraKey == QStringLiteral("TEST#test/proj#active");
+                return remoteKey == QStringLiteral("TEST#test/proj#active");
             });
 
             // Reconcile with only item2 returned (item 'active' is omitted from remote response)
@@ -1278,7 +1278,7 @@ private slots:
             const auto openAfterActiveSync = db.loadTasks(ghList.id, false);
             bool activeStillOpen = false;
             for (const auto& t : openAfterActiveSync) {
-                if (t.jiraKey() == QStringLiteral("TEST#test/proj#active")) activeStillOpen = true;
+                if (t.remoteKey() == QStringLiteral("TEST#test/proj#active")) activeStillOpen = true;
             }
             QVERIFY(activeStillOpen);
         }
@@ -1517,7 +1517,7 @@ private slots:
             const QString listId = ctrl.listManager()->addList(QStringLiteral("Reconcile Tracker"));
             QVariantMap cfg = ctrl.listManager()->getListConfig(listId);
             cfg[QStringLiteral("provider")] = QStringLiteral("Jira");
-            cfg[QStringLiteral("jiraUrl")] = QStringLiteral("https://jira.example.com");
+            cfg[QStringLiteral("serverUrl")] = QStringLiteral("https://jira.example.com");
             ctrl.listManager()->saveListConfig(cfg);
 
             TodoListEntry entry = ctrl.listManager()->entry(ctrl.listManager()->indexOfId(listId));
@@ -1549,7 +1549,7 @@ private slots:
 
             const QVector<TxtTask> doneTasks = db.loadTasks(listId, true);
             QCOMPARE(doneTasks.size(), 1);
-            QCOMPARE(doneTasks.first().jiraKey(), QStringLiteral("PROJ-105"));
+            QCOMPARE(doneTasks.first().remoteKey(), QStringLiteral("PROJ-105"));
             QVERIFY(doneTasks.first().isDone());
         }
 
@@ -1566,7 +1566,7 @@ private slots:
             const QString rmListId = ctrl.listManager()->addList(QStringLiteral("Redmine List"));
             QVariantMap cfg = ctrl.listManager()->getListConfig(rmListId);
             cfg[QStringLiteral("provider")] = QStringLiteral("Redmine");
-            cfg[QStringLiteral("jiraUrl")] = QStringLiteral("https://redmine.example.com");
+            cfg[QStringLiteral("serverUrl")] = QStringLiteral("https://redmine.example.com");
             cfg[QStringLiteral("apiToken")] = QStringLiteral("secret-token");
             ctrl.listManager()->saveListConfig(cfg);
 
@@ -1629,14 +1629,14 @@ private slots:
         entry.id = QStringLiteral("kb12_nc");
         entry.name = QStringLiteral("KB12 Nextcloud");
         entry.provider = QStringLiteral("Nextcloud");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1/remote.php/dav/calendars/user/tasks/").arg(server.serverPort());
-        entry.jiraUser = QStringLiteral("user");
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1/remote.php/dav/calendars/user/tasks/").arg(server.serverPort());
+        entry.serverUser = QStringLiteral("user");
         entry.apiToken = QStringLiteral("app-password");
         QVERIFY(db.saveList(entry, 0));
 
         for (int i = 1; i <= 2; ++i) {
             TxtTask t = TxtTask::fromSimpleTxt(QStringLiteral("NC task %1").arg(i), false, false);
-            t.setJiraKey(QStringLiteral("NC#uid-%1").arg(i));
+            t.setRemoteKey(QStringLiteral("NC#uid-%1").arg(i));
             QVERIFY(db.insertTask(entry.id, t, i - 1) >= 0);
         }
 
@@ -1688,7 +1688,7 @@ private slots:
         entry.id = QStringLiteral("partial_rm");
         entry.name = QStringLiteral("Partial Redmine");
         entry.provider = QStringLiteral("Redmine");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
         entry.apiToken = QStringLiteral("token");
         entry.statusMapping[QStringLiteral("_statuses_fetched")] = 1;
         entry.statusMapping[QStringLiteral("_id_New")] = 1;
@@ -1759,7 +1759,7 @@ private slots:
         entry.id = QStringLiteral("kb13_rm");
         entry.name = QStringLiteral("KB13 Redmine");
         entry.provider = QStringLiteral("Redmine");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
         entry.apiToken = QStringLiteral("token");
         entry.statusMapping[QStringLiteral("_statuses_fetched")] = 1;
         entry.statusMapping[QStringLiteral("_id_New")] = 1;
@@ -1767,7 +1767,7 @@ private slots:
 
         for (int id = 1; id <= 150; ++id) {
             TxtTask t = TxtTask::fromSimpleTxt(QStringLiteral("Issue %1").arg(id), false, false);
-            t.setJiraKey(QStringLiteral("RM#proj#%1").arg(id));
+            t.setRemoteKey(QStringLiteral("RM#proj#%1").arg(id));
             QVERIFY(db.insertTask(entry.id, t, id - 1) >= 0);
         }
 
@@ -1777,7 +1777,7 @@ private slots:
 
         QSet<QString> openKeys;
         for (const TxtTask& t : db.loadTasks(entry.id, false)) {
-            openKeys.insert(t.jiraKey());
+            openKeys.insert(t.remoteKey());
         }
         // Issue 5 was still open when page 1 was served, so it legitimately stays open
         // until the next sync; nothing else was closed remotely.
@@ -1808,7 +1808,7 @@ private slots:
         entry.id = QStringLiteral("kb14_rm");
         entry.name = QStringLiteral("KB14 Redmine");
         entry.provider = QStringLiteral("Redmine");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
         entry.apiToken = QStringLiteral("token");
         entry.syncStatusToRemote = true;
         // Learned from /issue_statuses.json; no explicit "<name>: done" mapping and no
@@ -1880,8 +1880,8 @@ private slots:
             TodoListEntry entry;
             entry.id = QStringLiteral("remote-status-%1").arg(i);
             entry.provider = providers.at(i);
-            entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(ports.at(i));
-            entry.jiraUser = QStringLiteral("test-user");
+            entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(ports.at(i));
+            entry.serverUser = QStringLiteral("test-user");
             entry.apiToken = QStringLiteral("test-token");
             entry.syncStatusToRemote = true;
 
@@ -1940,13 +1940,13 @@ private slots:
         entry.id = QStringLiteral("kb15_gl");
         entry.name = QStringLiteral("KB15 GitLab");
         entry.provider = QStringLiteral("GitLab");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(port);
-        entry.jiraJql = QStringLiteral("grp/proj");
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(port);
+        entry.remoteQuery = QStringLiteral("grp/proj");
         entry.apiToken = QStringLiteral("token");
         QVERIFY(db.saveList(entry, 0));
         for (int iid = 1; iid <= 150; ++iid) {
             TxtTask t = TxtTask::fromSimpleTxt(QStringLiteral("Issue %1").arg(iid), false, false);
-            t.setJiraKey(QStringLiteral("GL#grp/proj#%1").arg(iid));
+            t.setRemoteKey(QStringLiteral("GL#grp/proj#%1").arg(iid));
             QVERIFY(db.insertTask(entry.id, t, iid - 1) >= 0);
         }
 
@@ -1955,7 +1955,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!svc.isSyncing(), 5000);
 
         QSet<QString> openKeys;
-        for (const TxtTask& t : db.loadTasks(entry.id, false)) openKeys.insert(t.jiraKey());
+        for (const TxtTask& t : db.loadTasks(entry.id, false)) openKeys.insert(t.remoteKey());
         QVERIFY(openKeys.contains(QStringLiteral("GL#grp/proj#5")));   // seen open on page 1
         QVERIFY(openKeys.contains(QStringLiteral("GL#grp/proj#101")));
         server.close();
@@ -2004,13 +2004,13 @@ private slots:
         entry.id = QStringLiteral("kb129_gl_nototal");
         entry.name = QStringLiteral("KB129 GitLab no total");
         entry.provider = QStringLiteral("GitLab");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(port);
-        entry.jiraJql = QStringLiteral("grp/proj");
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(port);
+        entry.remoteQuery = QStringLiteral("grp/proj");
         entry.apiToken = QStringLiteral("token");
         QVERIFY(db.saveList(entry, 0));
         for (int iid = 1; iid <= 150; ++iid) {
             TxtTask t = TxtTask::fromSimpleTxt(QStringLiteral("Issue %1").arg(iid), false, false);
-            t.setJiraKey(QStringLiteral("GL#grp/proj#%1").arg(iid));
+            t.setRemoteKey(QStringLiteral("GL#grp/proj#%1").arg(iid));
             QVERIFY(db.insertTask(entry.id, t, iid - 1) >= 0);
         }
 
@@ -2019,7 +2019,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!svc.isSyncing(), 5000);
 
         QSet<QString> openKeys;
-        for (const TxtTask& t : db.loadTasks(entry.id, false)) openKeys.insert(t.jiraKey());
+        for (const TxtTask& t : db.loadTasks(entry.id, false)) openKeys.insert(t.remoteKey());
         QVERIFY(openKeys.contains(QStringLiteral("GL#grp/proj#5")));   // seen open on page 1
         QVERIFY(openKeys.contains(QStringLiteral("GL#grp/proj#101")));
         server.close();
@@ -2069,13 +2069,13 @@ private slots:
         entry.id = QStringLiteral("kb16_nc");
         entry.name = QStringLiteral("KB16 Nextcloud");
         entry.provider = QStringLiteral("Nextcloud");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1/remote.php/dav/calendars/user/tasks/").arg(server.serverPort());
-        entry.jiraUser = QStringLiteral("user");
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1/remote.php/dav/calendars/user/tasks/").arg(server.serverPort());
+        entry.serverUser = QStringLiteral("user");
         entry.apiToken = QStringLiteral("app-password");
         QVERIFY(db.saveList(entry, 0));
         for (int i = 1; i <= 2; ++i) {
             TxtTask t = TxtTask::fromSimpleTxt(QStringLiteral("NC task %1").arg(i), false, false);
-            t.setJiraKey(QStringLiteral("NC#uid-%1").arg(i));
+            t.setRemoteKey(QStringLiteral("NC#uid-%1").arg(i));
             QVERIFY(db.insertTask(entry.id, t, i - 1) >= 0);
         }
 
@@ -2118,13 +2118,13 @@ private slots:
         entry.id = QStringLiteral("kb17_nc");
         entry.name = QStringLiteral("KB17 Nextcloud");
         entry.provider = QStringLiteral("Nextcloud");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1/remote.php/dav/calendars/user/tasks/").arg(server.serverPort());
-        entry.jiraUser = QStringLiteral("user");
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1/remote.php/dav/calendars/user/tasks/").arg(server.serverPort());
+        entry.serverUser = QStringLiteral("user");
         entry.apiToken = QStringLiteral("app-password");
         QVERIFY(db.saveList(entry, 0));
         for (int i = 1; i <= 2; ++i) {
             TxtTask t = TxtTask::fromSimpleTxt(QStringLiteral("NC task %1").arg(i), false, false);
-            t.setJiraKey(QStringLiteral("NC#uid-%1").arg(i));
+            t.setRemoteKey(QStringLiteral("NC#uid-%1").arg(i));
             QVERIFY(db.insertTask(entry.id, t, i - 1) >= 0);
         }
 
@@ -2133,7 +2133,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!svc.isSyncing(), 5000);
 
         QSet<QString> openKeys;
-        for (const TxtTask& t : db.loadTasks(entry.id, false)) openKeys.insert(t.jiraKey());
+        for (const TxtTask& t : db.loadTasks(entry.id, false)) openKeys.insert(t.remoteKey());
         QVERIFY(openKeys.contains(QStringLiteral("NC#uid-1")));
         QVERIFY(openKeys.contains(QStringLiteral("NC#uid-2")));
         server.close();
@@ -2154,7 +2154,7 @@ private slots:
         entry.id = QStringLiteral("ob_jira");
         entry.name = QStringLiteral("Outbox Jira");
         entry.provider = QStringLiteral("Jira");
-        entry.jiraUrl = QStringLiteral("https://example.invalid");
+        entry.serverUrl = QStringLiteral("https://example.invalid");
         entry.apiToken = QStringLiteral("token");
         entry.syncStatusToRemote = true;
         QVERIFY(db.saveList(entry, 0));
@@ -2253,7 +2253,7 @@ private slots:
         entry.id = QStringLiteral("review_jira");
         entry.name = QStringLiteral("Review Jira");
         entry.provider = QStringLiteral("Jira");
-        entry.jiraUrl = QStringLiteral("https://example.invalid");
+        entry.serverUrl = QStringLiteral("https://example.invalid");
         entry.statusMapping = QVariantMap{{QStringLiteral("Under review"), QStringLiteral("review")}};
         QVERIFY(db.saveList(entry, 0));
         RemoteIssueItem item;
@@ -2325,7 +2325,7 @@ private slots:
         IssueTrackerService svc;
         svc.processSyncedItems(entry, {waiting, blocked}, QStringLiteral("Jira"), false, false, false);
         QStringList statuses;
-        for (const TxtTask& t : db.loadTasks(entry.id, false)) statuses << t.jiraKey() + QLatin1Char('=') + t.status();
+        for (const TxtTask& t : db.loadTasks(entry.id, false)) statuses << t.remoteKey() + QLatin1Char('=') + t.status();
         statuses.sort();
         QCOMPARE(statuses, (QStringList{QStringLiteral("WAIT-1=waiting"), QStringLiteral("WAIT-2=blocked")}));
         QVERIFY(db.loadTasks(entry.id, true).isEmpty());
@@ -2433,7 +2433,7 @@ private slots:
             remote.id = QStringLiteral("links_http_") + provider;
             remote.name = remote.id;
             remote.provider = provider;
-            remote.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+            remote.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
             remote.apiToken = QStringLiteral("token");
             QVERIFY(db.saveList(remote, 0));
             svc.syncListIssues(remote);
@@ -2477,12 +2477,12 @@ private slots:
         entry.id = QStringLiteral("kb161_nc");
         entry.name = QStringLiteral("KB161 Nextcloud");
         entry.provider = QStringLiteral("Nextcloud");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1/remote.php/dav/calendars/user/tasks/").arg(server.serverPort());
-        entry.jiraUser = QStringLiteral("user");
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1/remote.php/dav/calendars/user/tasks/").arg(server.serverPort());
+        entry.serverUser = QStringLiteral("user");
         entry.apiToken = QStringLiteral("app-password");
         QVERIFY(db.saveList(entry, 0));
         TxtTask stored = TxtTask::fromSimpleTxt(QStringLiteral("NC#uid-1 old title"), false, false);
-        stored.setJiraKey(QStringLiteral("NC#uid-1"));
+        stored.setRemoteKey(QStringLiteral("NC#uid-1"));
         QVERIFY(db.insertTask(entry.id, stored, 0) >= 0);
 
         IssueTrackerService svc;
@@ -2491,7 +2491,7 @@ private slots:
 
         const auto open = db.loadTasks(entry.id, false);
         QStringList openKeys;
-        for (const TxtTask& t : open) openKeys << t.jiraKey();
+        for (const TxtTask& t : open) openKeys << t.remoteKey();
         QCOMPARE(openKeys, QStringList{QStringLiteral("NC#uid-1")});
         QVERIFY2(open.first().description().contains(QStringLiteral("R&D <review>")), qPrintable(open.first().description()));
         QVERIFY(db.loadTasks(entry.id, true).isEmpty());
@@ -2501,7 +2501,7 @@ private slots:
         older.id = QStringLiteral("kb161_nc_older");
         QVERIFY(db.saveList(older, 1));
         TxtTask escaped = TxtTask::fromSimpleTxt(QStringLiteral("NC#uid-1 R&amp;D"), false, false);
-        escaped.setJiraKey(QStringLiteral("NC#uid-1&#13;"));
+        escaped.setRemoteKey(QStringLiteral("NC#uid-1&#13;"));
         const qint64 escapedId = db.insertTask(older.id, escaped, 0);
         QVERIFY(escapedId >= 0);
         QVERIFY(db.updateTaskTimer(escapedId, 1234));
@@ -2509,7 +2509,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!svc.isSyncing(), 5000);
         const auto migrated = db.loadTasks(older.id, false);
         QCOMPARE(migrated.size(), 1);
-        QCOMPARE(migrated.first().jiraKey(), QStringLiteral("NC#uid-1"));
+        QCOMPARE(migrated.first().remoteKey(), QStringLiteral("NC#uid-1"));
         QCOMPARE(migrated.first().id(), escapedId);
         QCOMPARE(migrated.first().timerValue(), 1234u);
         QVERIFY(db.loadTasks(older.id, true).isEmpty());
@@ -2541,12 +2541,12 @@ private slots:
         entry.id = QStringLiteral("kb128_jira");
         entry.name = QStringLiteral("KB128 Jira");
         entry.provider = QStringLiteral("Jira");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
-        entry.jiraUser = QStringLiteral("user@example.com");
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+        entry.serverUser = QStringLiteral("user@example.com");
         entry.apiToken = QStringLiteral("token");
         QVERIFY(db.saveList(entry, 0));
         TxtTask t = TxtTask::fromSimpleTxt(QStringLiteral("Resolved remotely"), false, false);
-        t.setJiraKey(QStringLiteral("KB-1"));
+        t.setRemoteKey(QStringLiteral("KB-1"));
         QVERIFY(db.insertTask(entry.id, t, 0) >= 0);
 
         IssueTrackerService svc;
@@ -2560,7 +2560,7 @@ private slots:
         QCOMPARE(db.loadTasks(entry.id, false).size(), 0);
         const QVector<TxtTask> done = db.loadTasks(entry.id, true);
         QCOMPARE(done.size(), 1);
-        QCOMPARE(done.first().jiraKey(), QStringLiteral("KB-1"));
+        QCOMPARE(done.first().remoteKey(), QStringLiteral("KB-1"));
         server.close();
     }
 
@@ -2599,8 +2599,8 @@ private slots:
         entry.id = QStringLiteral("kb129_gl");
         entry.name = QStringLiteral("KB129 GitLab");
         entry.provider = QStringLiteral("GitLab");
-        entry.jiraUrl = base;
-        entry.jiraJql = QStringLiteral("grp/proj");
+        entry.serverUrl = base;
+        entry.remoteQuery = QStringLiteral("grp/proj");
         entry.apiToken = QStringLiteral("token");
         QVERIFY(db.saveList(entry, 0));
 
@@ -2647,7 +2647,7 @@ private slots:
         entry.id = QStringLiteral("kb130_yt");
         entry.name = QStringLiteral("KB130 YouTrack");
         entry.provider = QStringLiteral("YouTrack");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
         entry.apiToken = QStringLiteral("token");
         QVERIFY(db.saveList(entry, 0));
 
@@ -2691,12 +2691,12 @@ private slots:
         entry.id = QStringLiteral("kb18_yt");
         entry.name = QStringLiteral("KB18 YouTrack");
         entry.provider = QStringLiteral("YouTrack");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
         entry.apiToken = QStringLiteral("token");
         QVERIFY(db.saveList(entry, 0));
         for (int n = 1; n <= 101; ++n) {
             TxtTask t = TxtTask::fromSimpleTxt(QStringLiteral("Issue %1").arg(n), false, false);
-            t.setJiraKey(QStringLiteral("YT-%1").arg(n));
+            t.setRemoteKey(QStringLiteral("YT-%1").arg(n));
             QVERIFY(db.insertTask(entry.id, t, n - 1) >= 0);
         }
 
@@ -2705,7 +2705,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!svc.isSyncing(), 5000);
 
         QSet<QString> openKeys;
-        for (const TxtTask& t : db.loadTasks(entry.id, false)) openKeys.insert(t.jiraKey());
+        for (const TxtTask& t : db.loadTasks(entry.id, false)) openKeys.insert(t.remoteKey());
         QVERIFY(openKeys.contains(QStringLiteral("YT-100")));
         QVERIFY(!openKeys.contains(QStringLiteral("YT-101")));
         server.close();
@@ -2743,12 +2743,12 @@ private slots:
         entry.id = QStringLiteral("kb19_yt");
         entry.name = QStringLiteral("KB19 YouTrack");
         entry.provider = QStringLiteral("YouTrack");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
         entry.apiToken = QStringLiteral("token");
         QVERIFY(db.saveList(entry, 0));
         for (int n = 1; n <= 151; ++n) {
             TxtTask t = TxtTask::fromSimpleTxt(QStringLiteral("Issue %1").arg(n), false, false);
-            t.setJiraKey(QStringLiteral("YT-%1").arg(n));
+            t.setRemoteKey(QStringLiteral("YT-%1").arg(n));
             QVERIFY(db.insertTask(entry.id, t, n - 1) >= 0);
         }
 
@@ -2757,7 +2757,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!svc.isSyncing(), 5000);
 
         QSet<QString> openKeys;
-        for (const TxtTask& t : db.loadTasks(entry.id, false)) openKeys.insert(t.jiraKey());
+        for (const TxtTask& t : db.loadTasks(entry.id, false)) openKeys.insert(t.remoteKey());
         QVERIFY(openKeys.contains(QStringLiteral("YT-150")));
         QVERIFY(!openKeys.contains(QStringLiteral("YT-151")));
         server.close();
@@ -2798,12 +2798,12 @@ private slots:
         entry.id = QStringLiteral("kb20_yt");
         entry.name = QStringLiteral("KB20 YouTrack");
         entry.provider = QStringLiteral("YouTrack");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
         entry.apiToken = QStringLiteral("token");
         QVERIFY(db.saveList(entry, 0));
         for (int n = 1; n <= 151; ++n) {
             TxtTask t = TxtTask::fromSimpleTxt(QStringLiteral("Issue %1").arg(n), false, false);
-            t.setJiraKey(QStringLiteral("YT-%1").arg(n));
+            t.setRemoteKey(QStringLiteral("YT-%1").arg(n));
             QVERIFY(db.insertTask(entry.id, t, n - 1) >= 0);
         }
 
@@ -2812,7 +2812,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!svc.isSyncing(), 5000);
 
         QSet<QString> openKeys;
-        for (const TxtTask& t : db.loadTasks(entry.id, false)) openKeys.insert(t.jiraKey());
+        for (const TxtTask& t : db.loadTasks(entry.id, false)) openKeys.insert(t.remoteKey());
         QVERIFY(openKeys.contains(QStringLiteral("YT-100")));
         QVERIFY(openKeys.contains(QStringLiteral("YT-102")));
         QVERIFY(!openKeys.contains(QStringLiteral("YT-101")));
@@ -2858,18 +2858,18 @@ private slots:
         entry.id = QStringLiteral("kb21_yt");
         entry.name = QStringLiteral("KB21 YouTrack");
         entry.provider = QStringLiteral("YouTrack");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
         entry.apiToken = QStringLiteral("token");
         QVERIFY(db.saveList(entry, 0));
         int order = 0;
         for (int n = 1; n <= 200; ++n) {
             TxtTask t = TxtTask::fromSimpleTxt(QStringLiteral("A-%1").arg(n), false, false);
-            t.setJiraKey(QStringLiteral("A-%1").arg(n));
+            t.setRemoteKey(QStringLiteral("A-%1").arg(n));
             QVERIFY(db.insertTask(entry.id, t, order++) >= 0);
         }
         for (int n = 1; n <= 50; ++n) {
             TxtTask t = TxtTask::fromSimpleTxt(QStringLiteral("B-%1").arg(n), false, false);
-            t.setJiraKey(QStringLiteral("B-%1").arg(n));
+            t.setRemoteKey(QStringLiteral("B-%1").arg(n));
             QVERIFY(db.insertTask(entry.id, t, order++) >= 0);
         }
 
@@ -2878,7 +2878,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!svc.isSyncing(), 5000);
 
         QSet<QString> openKeys;
-        for (const TxtTask& t : db.loadTasks(entry.id, false)) openKeys.insert(t.jiraKey());
+        for (const TxtTask& t : db.loadTasks(entry.id, false)) openKeys.insert(t.remoteKey());
         QVERIFY(openKeys.contains(QStringLiteral("A-150")));   // seen open on page 2
         QVERIFY(openKeys.contains(QStringLiteral("B-1")));
         server.close();
@@ -2936,8 +2936,8 @@ private slots:
         entry.id = QStringLiteral("kb26_jira");
         entry.name = QStringLiteral("KB26 Jira");
         entry.provider = QStringLiteral("Jira");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
-        entry.jiraUser = QStringLiteral("user@example.com");
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+        entry.serverUser = QStringLiteral("user@example.com");
         entry.apiToken = QStringLiteral("token");
 
         QSignalSpy failSpy(&svc, &IssueTrackerService::syncFailed);
@@ -2975,8 +2975,8 @@ private slots:
         entry.id = QStringLiteral("kb37_jira");
         entry.name = QStringLiteral("KB37 Jira");
         entry.provider = QStringLiteral("Jira");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
-        entry.jiraUser = QStringLiteral("user@example.com");
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+        entry.serverUser = QStringLiteral("user@example.com");
         entry.apiToken = QStringLiteral("token");
         entry.autoWorklog = true;
 
@@ -3026,8 +3026,8 @@ private slots:
         entry.id = QStringLiteral("kb42_jira");
         entry.name = QStringLiteral("KB42 Jira");
         entry.provider = QStringLiteral("Jira");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
-        entry.jiraUser = QStringLiteral("user@example.com");
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+        entry.serverUser = QStringLiteral("user@example.com");
         entry.apiToken = QStringLiteral("token");
         entry.autoWorklog = true;
 
@@ -3071,8 +3071,8 @@ private slots:
         entry.id = QStringLiteral("kb44_jira");
         entry.name = QStringLiteral("KB44 Jira");
         entry.provider = QStringLiteral("Jira");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
-        entry.jiraUser = QStringLiteral("user@example.com");
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+        entry.serverUser = QStringLiteral("user@example.com");
         entry.apiToken = QStringLiteral("pat-token");
         entry.autoWorklog = true;
 
@@ -3160,8 +3160,8 @@ private slots:
         entry.id = QStringLiteral("kb47_jira");
         entry.name = QStringLiteral("KB47 Jira");
         entry.provider = QStringLiteral("Jira");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
-        entry.jiraUser = QStringLiteral("user@example.com");
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+        entry.serverUser = QStringLiteral("user@example.com");
         entry.apiToken = QStringLiteral("token");
         entry.autoWorklog = true;
 
@@ -3200,8 +3200,8 @@ private slots:
         entry.id = QStringLiteral("kb48_jira");
         entry.name = QStringLiteral("KB48 Jira");
         entry.provider = QStringLiteral("Jira");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
-        entry.jiraUser = QStringLiteral("user@example.com");
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+        entry.serverUser = QStringLiteral("user@example.com");
         entry.apiToken = QStringLiteral("wrong-token");
 
         IssueTrackerService svc;
@@ -3413,10 +3413,10 @@ private slots:
         QVariantMap cfg{
             {QStringLiteral("name"), QStringLiteral("KB60 Jira")},
             {QStringLiteral("provider"), QStringLiteral("Jira")},
-            {QStringLiteral("jiraUrl"), QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort())},
-            {QStringLiteral("jiraUser"), QStringLiteral("user@example.com")},
+            {QStringLiteral("serverUrl"), QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort())},
+            {QStringLiteral("serverUser"), QStringLiteral("user@example.com")},
             {QStringLiteral("apiToken"), QStringLiteral("token")},
-            {QStringLiteral("jiraJql"), QStringLiteral("project = OLD")}
+            {QStringLiteral("remoteQuery"), QStringLiteral("project = OLD")}
         };
         const QString listId = controller.listManager()->saveListConfig(cfg, QStringLiteral("keep"));
         QVERIFY(!listId.isEmpty());
@@ -3427,7 +3427,7 @@ private slots:
 
         // The user edits the JQL of the current list and presses OK (TxtListEditDialog::onAccepted).
         cfg = controller.listManager()->getListConfig(listId);
-        cfg.insert(QStringLiteral("jiraJql"), QStringLiteral("project = NEW"));
+        cfg.insert(QStringLiteral("remoteQuery"), QStringLiteral("project = NEW"));
         QVERIFY(controller.listManager()->validateAndCheckConflicts(cfg).value(QStringLiteral("valid")).toBool());
         const QString savedId = controller.listManager()->saveListConfig(cfg, QStringLiteral("keep"));
         if (savedId != controller.currentListId()) {
@@ -3467,8 +3467,8 @@ private slots:
             const QVariantMap config{
                 {QStringLiteral("name"), QStringLiteral("Remote %1").arg(provider)},
                 {QStringLiteral("provider"), provider},
-                {QStringLiteral("jiraUrl"), QStringLiteral("http://127.0.0.1:1")},
-                {QStringLiteral("jiraUser"), QStringLiteral("test-user")},
+                {QStringLiteral("serverUrl"), QStringLiteral("http://127.0.0.1:1")},
+                {QStringLiteral("serverUser"), QStringLiteral("test-user")},
                 {QStringLiteral("apiToken"), QStringLiteral("test-token")}
             };
             const QString listId = controller.listManager()->saveListConfig(config, QStringLiteral("keep"));
@@ -3557,8 +3557,8 @@ private slots:
         TodoListEntry entry;
         entry.id = QStringLiteral("kb63_nc");
         entry.provider = QStringLiteral("Nextcloud");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1/remote.php/dav/calendars/user/tasks/").arg(server.serverPort());
-        entry.jiraUser = QStringLiteral("user");
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1/remote.php/dav/calendars/user/tasks/").arg(server.serverPort());
+        entry.serverUser = QStringLiteral("user");
         entry.apiToken = QStringLiteral("app-password");
 
         IssueTrackerService svc;
@@ -3603,8 +3603,8 @@ private slots:
         TodoListEntry entry;
         entry.id = QStringLiteral("kb64_nc");
         entry.provider = QStringLiteral("Nextcloud");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1/remote.php/dav/calendars/user/tasks/").arg(server.serverPort());
-        entry.jiraUser = QStringLiteral("user");
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1/remote.php/dav/calendars/user/tasks/").arg(server.serverPort());
+        entry.serverUser = QStringLiteral("user");
         entry.apiToken = QStringLiteral("app-password");
 
         IssueTrackerService svc;
@@ -3654,8 +3654,8 @@ private slots:
         TodoListEntry entry;
         entry.id = QStringLiteral("kb65_nc");
         entry.provider = QStringLiteral("Nextcloud");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1/remote.php/dav/calendars/user/tasks/").arg(server.serverPort());
-        entry.jiraUser = QStringLiteral("user");
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1/remote.php/dav/calendars/user/tasks/").arg(server.serverPort());
+        entry.serverUser = QStringLiteral("user");
         entry.apiToken = QStringLiteral("app-password");
 
         IssueTrackerService svc;
@@ -3712,9 +3712,9 @@ private slots:
         TodoListEntry entry;
         entry.id = QStringLiteral("kb77_gh");
         entry.provider = QStringLiteral("GitHub");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
         entry.apiToken = QStringLiteral("token");
-        entry.jiraJql = QStringLiteral("owner/repo");
+        entry.remoteQuery = QStringLiteral("owner/repo");
 
         IssueTrackerService svc;
         svc.syncListIssues(entry);
@@ -3746,9 +3746,9 @@ private slots:
         TodoListEntry entry;
         entry.id = QStringLiteral("kb84_gh");
         entry.provider = QStringLiteral("GitHub");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
         entry.apiToken = QStringLiteral("token");
-        entry.jiraJql = QStringLiteral("owner/repo is:issue");
+        entry.remoteQuery = QStringLiteral("owner/repo is:issue");
 
         IssueTrackerService service;
         service.syncListIssues(entry);
@@ -3803,7 +3803,7 @@ private slots:
         TodoListEntry entry;
         entry.id = QStringLiteral("kb89_yt");
         entry.provider = QStringLiteral("YouTrack");
-        entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
         entry.apiToken = QStringLiteral("perm:token");
         entry.syncStatusToRemote = true;
         entry.statusMapping = QVariantMap{
@@ -3932,7 +3932,7 @@ private slots:
         RemoteWritesEnabled enabled;
         IssueTrackerService svc;
         TodoListEntry entry = makeStatusPushEntry(QStringLiteral("Nextcloud"), server);
-        entry.jiraUrl += QStringLiteral("/cal/");
+        entry.serverUrl += QStringLiteral("/cal/");
 
         svc.updateIssueStatusRemote(entry, QStringLiteral("NC#uid1"), true, QStringLiteral("done"));
         QTRY_COMPARE_WITH_TIMEOUT(puts, 1, 5000);
@@ -3972,7 +3972,7 @@ private slots:
         IssueTrackerService svc;
         QSignalSpy failSpy(&svc, &IssueTrackerService::syncFailed);
         TodoListEntry entry = makeStatusPushEntry(QStringLiteral("Nextcloud"), server);
-        entry.jiraUrl += QStringLiteral("/cal/");
+        entry.serverUrl += QStringLiteral("/cal/");
 
         // 1. GET returns 500 error: syncFailed must be emitted
         svc.updateIssueStatusRemote(entry, QStringLiteral("NC#uid1"), true, QStringLiteral("done"));
@@ -4031,9 +4031,9 @@ private slots:
             QVariantMap cfg{
                 {QStringLiteral("name"), QStringLiteral("KB90 GitLab %1").arg(spec)},
                 {QStringLiteral("provider"), QStringLiteral("GitLab")},
-                {QStringLiteral("jiraUrl"), baseUrl},
+                {QStringLiteral("serverUrl"), baseUrl},
                 {QStringLiteral("apiToken"), QStringLiteral("glpat-token")},
-                {QStringLiteral("jiraJql"), spec}
+                {QStringLiteral("remoteQuery"), spec}
             };
             const QString listId = controller.listManager()->saveListConfig(cfg, QStringLiteral("keep"));
             QVERIFY(!listId.isEmpty());
@@ -4075,9 +4075,9 @@ private slots:
         QVariantMap cfg{
             {QStringLiteral("name"), QStringLiteral("KB90 GitLab errors")},
             {QStringLiteral("provider"), QStringLiteral("GitLab")},
-            {QStringLiteral("jiraUrl"), QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort())},
+            {QStringLiteral("serverUrl"), QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort())},
             {QStringLiteral("apiToken"), QStringLiteral("glpat-token")},
-            {QStringLiteral("jiraJql"), QStringLiteral("group/project")}
+            {QStringLiteral("remoteQuery"), QStringLiteral("group/project")}
         };
         const QString listId = controller.listManager()->saveListConfig(cfg, QStringLiteral("keep"));
         const TodoListEntry entry = controller.listManager()->entry(controller.listManager()->indexOfId(listId));

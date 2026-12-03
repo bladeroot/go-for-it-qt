@@ -23,7 +23,7 @@ QSqlDatabase ActivityRepository::db() const {
 qint64 ActivityRepository::insertActivityLog(const QString& listId,
                                             const QString& listName,
                                             qint64 taskId,
-                                            const QString& jiraKey,
+                                            const QString& remoteKey,
                                             const QString& taskDescription,
                                             const QDateTime& startTimeUtc,
                                             quint32 runtimeSeconds,
@@ -33,15 +33,15 @@ qint64 ActivityRepository::insertActivityLog(const QString& listId,
 {
     QSqlQuery q(db());
     q.prepare(QStringLiteral(
-        "INSERT INTO activity_log (list_id, list_name, task_id, jira_key, task_description, "
+        "INSERT INTO activity_log (list_id, list_name, task_id, remote_key, task_description, "
         "start_time_utc, runtime_seconds, stop_time_utc, worklog_synced, is_pomodoro_completed) "
-        "VALUES (:list_id, :list_name, :task_id, :jira_key, :task_description, "
+        "VALUES (:list_id, :list_name, :task_id, :remote_key, :task_description, "
         ":start_time_utc, :runtime_seconds, :stop_time_utc, :worklog_synced, :is_pomodoro_completed)"
     ));
     q.bindValue(QStringLiteral(":list_id"), nonNullString(listId));
     q.bindValue(QStringLiteral(":list_name"), nonNullString(listName));
     q.bindValue(QStringLiteral(":task_id"), taskId);
-    q.bindValue(QStringLiteral(":jira_key"), nonNullString(jiraKey));
+    q.bindValue(QStringLiteral(":remote_key"), nonNullString(remoteKey));
     q.bindValue(QStringLiteral(":task_description"), nonNullString(taskDescription));
     q.bindValue(QStringLiteral(":start_time_utc"), startTimeUtc.toSecsSinceEpoch());
     q.bindValue(QStringLiteral(":runtime_seconds"), runtimeSeconds);
@@ -85,7 +85,7 @@ bool ActivityRepository::claimActivityWorklog(qint64 logId, int ttlSeconds) {
 QVector<ActivityRecord> ActivityRepository::loadPendingWorklogs(const QString& listId, const QDateTime& sinceUtc) const {
     QVector<ActivityRecord> pending;
     for (ActivityRecord& r : loadActivityLogs(sinceUtc, {}, listId)) {
-        if (r.worklogPending && !r.jiraKey.isEmpty() && r.runtimeSeconds > 0) {
+        if (r.worklogPending && !r.remoteKey.isEmpty() && r.runtimeSeconds > 0) {
             pending.append(std::move(r));
         }
     }
@@ -100,7 +100,7 @@ QVector<ActivityRecord> ActivityRepository::loadActivityLogs(const QDateTime& st
     QSqlQuery q(db());
 
     QString sql = QStringLiteral(
-        "SELECT id, list_id, list_name, task_id, jira_key, task_description, "
+        "SELECT id, list_id, list_name, task_id, remote_key, task_description, "
         "start_time_utc, runtime_seconds, stop_time_utc, worklog_synced, is_pomodoro_completed "
         "FROM activity_log WHERE 1=1"
     );
@@ -158,7 +158,7 @@ QVector<ActivityRecord> ActivityRepository::loadActivityLogs(const QDateTime& st
         r.listId = q.value(1).toString();
         r.listName = q.value(2).toString();
         r.taskId = q.value(3).toLongLong();
-        r.jiraKey = q.value(4).toString();
+        r.remoteKey = q.value(4).toString();
         r.taskDescription = q.value(5).toString();
         r.startTimeUtc = QDateTime::fromSecsSinceEpoch(q.value(6).toLongLong(), QTimeZone::UTC);
         r.runtimeSeconds = q.value(7).toUInt();

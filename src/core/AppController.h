@@ -157,7 +157,7 @@ public:
     // listManager.credentialsReloaded.
     Q_INVOKABLE QString backupImportedMessage() const;
     Q_INVOKABLE QString readMarkdownFile(const QString& filePath) const;
-    Q_INVOKABLE QUrl getTaskBrowserUrl(const QString& listId, const QString& jiraKey, const QString& description) const;
+    Q_INVOKABLE QUrl getTaskBrowserUrl(const QString& listId, const QString& remoteKey, const QString& description) const;
     // Related issues of a task (TxtTask::links) with "url", "label" (translated for parent / sub-task),
     // "inList" and "closedInList" (whether the issue is a task of the same list, and closed there).
     Q_INVOKABLE QVariantList getTaskLinksById(qint64 taskId) const;
@@ -261,7 +261,7 @@ private:
     QString m_currentFilterTitle;
     int m_activeTodoRow = -1;
     qint64 m_activeTaskId = -1;
-    QString m_activeTaskJiraKey;
+    QString m_activeTaskRemoteKey;
     QString m_activeTaskListId;
     bool m_showingOverview = false;
     bool m_isMultiListView = false;

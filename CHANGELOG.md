@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - TUI: tabs 4 Waiting and 5 On Hold (Done and Canceled move to 6 and 7, tab 1 shows the active tasks); the status picker sets Waiting for Reply with 7 or w and Blocked with 8 or b; on an 80-column terminal the tab row uses short names.
 
 ### Changed
-- The database is upgraded to schema version 7 on the first start (a column for related tasks).
+- The database is upgraded to schema version 8 on the first start: a column for related tasks, and the columns named after Jira from when it was the only tracker get neutral names (`jira_key` → `remote_key`, `jira_synced_seconds` → `worklog_synced_seconds`, `jira_url` → `server_url`, `jira_user` → `server_user`, `jira_jql` → `remote_query`). Earlier versions of the app cannot use the upgraded database; scripts that read it need the new column names.
 - "On Hold" tracker statuses now map to Blocked instead of Paused, and "Waiting for review" to In Review. Lists with an explicit status mapping keep it.
 
 ---

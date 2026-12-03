@@ -15,7 +15,7 @@ ActivityLog::ActivityLog(QString defaultLogFilePath)
 qint64 ActivityLog::logTask(const QString& listId,
                             const QString& listName,
                             qint64 taskId,
-                            const QString& jiraKey,
+                            const QString& remoteKey,
                             const QString& taskDescription,
                             const QDateTime& startTimeUtc,
                             quint32 runtimeSeconds,
@@ -23,7 +23,7 @@ qint64 ActivityLog::logTask(const QString& listId,
                             bool isPomodoroCompleted) const
 {
     const qint64 logId = DatabaseManager::instance().insertActivityLog(
-        listId, listName, taskId, jiraKey, taskDescription, startTimeUtc, runtimeSeconds, stopTimeUtc, false, isPomodoroCompleted
+        listId, listName, taskId, remoteKey, taskDescription, startTimeUtc, runtimeSeconds, stopTimeUtc, false, isPomodoroCompleted
     );
     if (!m_defaultLogPath.isEmpty()) {
         logTaskInFile(m_defaultLogPath, listName, taskDescription, startTimeUtc, runtimeSeconds, stopTimeUtc);

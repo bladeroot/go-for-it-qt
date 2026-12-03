@@ -152,7 +152,7 @@ struct IssueTrackerService::RedmineSyncState {
 };
 
 void IssueTrackerService::fetchRedmineIssues(const TodoListEntry& entry) {
-    const QString baseUrl = normalizeBaseUrl(entry.jiraUrl);
+    const QString baseUrl = normalizeBaseUrl(entry.serverUrl);
     if (baseUrl.isEmpty()) {
         const QString msg = tr("Redmine Server URL is empty.");
         setStatusMessage(msg);
@@ -163,7 +163,7 @@ void IssueTrackerService::fetchRedmineIssues(const TodoListEntry& entry) {
     startSyncOperation();
     setStatusMessage(tr("Syncing issues from Redmine..."));
 
-    QString queryStr = entry.jiraJql.trimmed();
+    QString queryStr = entry.remoteQuery.trimmed();
     if (queryStr.isEmpty()) {
         queryStr = QStringLiteral("assigned_to_id=me&status_id=open&limit=100&sort=id:asc");
     } else {
@@ -497,7 +497,7 @@ void IssueTrackerService::postRedmineComment(const TodoListEntry& listEntry,
 }
 
 QUrl IssueTrackerService::buildRedmineBrowserUrl(const TodoListEntry& listEntry, const QString& issueKey) {
-    const QString baseUrl = normalizeBaseUrl(listEntry.jiraUrl);
+    const QString baseUrl = normalizeBaseUrl(listEntry.serverUrl);
     QString numStr;
     for (const QChar& c : issueKey) {
         if (c.isDigit()) numStr.append(c);

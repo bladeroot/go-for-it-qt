@@ -28,7 +28,7 @@ QVector<TxtTask> TaskRepository::loadTasks(const QStringList& listIds, bool done
 
     QString sql = QStringLiteral(
         "SELECT t.id, t.description, t.done, t.status, t.priority, t.creation_date, t.completion_date, "
-        "t.duration_seconds, t.timer_seconds, t.jira_key, t.jira_synced_seconds, t.details, t.comments_json, t.is_viewed, "
+        "t.duration_seconds, t.timer_seconds, t.remote_key, t.worklog_synced_seconds, t.details, t.comments_json, t.is_viewed, "
         "t.list_id, COALESCE(l.name, ''), COALESCE(l.provider, 'SQLite'), t.links_json "
         "FROM tasks t LEFT JOIN lists l ON t.list_id = l.id "
         "WHERE t.done = :done "
@@ -64,8 +64,8 @@ QVector<TxtTask> TaskRepository::loadTasks(const QStringList& listIds, bool done
         const QDate compDate = QDate::fromString(q.value(6).toString(), Qt::ISODate);
         const quint32 duration = q.value(7).toUInt();
         const quint32 timerVal = q.value(8).toUInt();
-        const QString jiraKey = q.value(9).toString();
-        const quint32 jiraSynced = q.value(10).toUInt();
+        const QString remoteKey = q.value(9).toString();
+        const quint32 syncedSeconds = q.value(10).toUInt();
         const QString details = q.value(11).toString();
         const QVariantList comments = deserializeCommentsList(q.value(12).toString());
         const bool isViewed = q.value(13).isNull() ? true : (q.value(13).toInt() != 0);
@@ -75,7 +75,7 @@ QVector<TxtTask> TaskRepository::loadTasks(const QStringList& listIds, bool done
 
         TxtTask task = TxtTask::fromDatabase(
             id, desc, isDone, status, prio, cDate, compDate, duration, timerVal,
-            jiraKey, jiraSynced, details, comments, isViewed, lId, lName, lProvider
+            remoteKey, syncedSeconds, details, comments, isViewed, lId, lName, lProvider
         );
         task.setLinks(deserializeCommentsList(q.value(17).toString()));
         result.append(std::move(task));
@@ -91,7 +91,7 @@ std::optional<TxtTask> TaskRepository::loadTask(qint64 taskId, bool* queryError)
     QSqlQuery q(db());
     q.prepare(QStringLiteral(
         "SELECT t.id, t.description, t.done, t.status, t.priority, t.creation_date, t.completion_date, "
-        "t.duration_seconds, t.timer_seconds, t.jira_key, t.jira_synced_seconds, t.details, t.comments_json, t.is_viewed, "
+        "t.duration_seconds, t.timer_seconds, t.remote_key, t.worklog_synced_seconds, t.details, t.comments_json, t.is_viewed, "
         "t.list_id, COALESCE(l.name, ''), COALESCE(l.provider, 'SQLite'), t.links_json "
         "FROM tasks t LEFT JOIN lists l ON t.list_id = l.id "
         "WHERE t.id = :id"
@@ -115,8 +115,8 @@ std::optional<TxtTask> TaskRepository::loadTask(qint64 taskId, bool* queryError)
     const QDate compDate = QDate::fromString(q.value(6).toString(), Qt::ISODate);
     const quint32 duration = q.value(7).toUInt();
     const quint32 timerVal = q.value(8).toUInt();
-    const QString jiraKey = q.value(9).toString();
-    const quint32 jiraSynced = q.value(10).toUInt();
+    const QString remoteKey = q.value(9).toString();
+    const quint32 syncedSeconds = q.value(10).toUInt();
     const QString details = q.value(11).toString();
     const QVariantList comments = deserializeCommentsList(q.value(12).toString());
     const bool isViewed = q.value(13).isNull() ? true : (q.value(13).toInt() != 0);
@@ -126,7 +126,7 @@ std::optional<TxtTask> TaskRepository::loadTask(qint64 taskId, bool* queryError)
 
     TxtTask task = TxtTask::fromDatabase(
         id, desc, isDone, status, prio, cDate, compDate, duration, timerVal,
-        jiraKey, jiraSynced, details, comments, isViewed, lId, lName, lProvider
+        remoteKey, syncedSeconds, details, comments, isViewed, lId, lName, lProvider
     );
     task.setLinks(deserializeCommentsList(q.value(17).toString()));
     return task;
@@ -190,9 +190,9 @@ qint64 TaskRepository::insertTask(const QString& listId, const TxtTask& task, in
     QSqlQuery q(db());
     q.prepare(QStringLiteral(
         "INSERT INTO tasks (list_id, description, done, status, priority, creation_date, "
-        "completion_date, duration_seconds, timer_seconds, sort_order, jira_key, jira_synced_seconds, details, comments_json, is_viewed) "
+        "completion_date, duration_seconds, timer_seconds, sort_order, remote_key, worklog_synced_seconds, details, comments_json, is_viewed) "
         "VALUES (:list_id, :description, :done, :status, :priority, :creation_date, "
-        ":completion_date, :duration_seconds, :timer_seconds, :sort_order, :jira_key, :jira_synced_seconds, :details, :comments_json, :is_viewed)"
+        ":completion_date, :duration_seconds, :timer_seconds, :sort_order, :remote_key, :worklog_synced_seconds, :details, :comments_json, :is_viewed)"
     ));
     q.bindValue(QStringLiteral(":list_id"), nonNullString(listId));
     q.bindValue(QStringLiteral(":description"), nonNullString(task.description()));
@@ -204,8 +204,8 @@ qint64 TaskRepository::insertTask(const QString& listId, const TxtTask& task, in
     q.bindValue(QStringLiteral(":duration_seconds"), task.duration());
     q.bindValue(QStringLiteral(":timer_seconds"), task.timerValue());
     q.bindValue(QStringLiteral(":sort_order"), sortOrder);
-    q.bindValue(QStringLiteral(":jira_key"), nonNullString(task.jiraKey()));
-    q.bindValue(QStringLiteral(":jira_synced_seconds"), task.jiraSyncedSeconds());
+    q.bindValue(QStringLiteral(":remote_key"), nonNullString(task.remoteKey()));
+    q.bindValue(QStringLiteral(":worklog_synced_seconds"), task.worklogSyncedSeconds());
     q.bindValue(QStringLiteral(":details"), nonNullString(task.details()));
     q.bindValue(QStringLiteral(":comments_json"), nonNullString(serializeCommentsList(task.comments())));
     q.bindValue(QStringLiteral(":is_viewed"), task.isViewed() ? 1 : 0);
@@ -226,9 +226,9 @@ qint64 TaskRepository::insertTaskOnTopAndReorder(const QString& listId, const Tx
     QSqlQuery q(database);
     q.prepare(QStringLiteral(
         "INSERT INTO tasks (list_id, description, done, status, priority, creation_date, "
-        "completion_date, duration_seconds, timer_seconds, sort_order, jira_key, jira_synced_seconds, details, comments_json, is_viewed) "
+        "completion_date, duration_seconds, timer_seconds, sort_order, remote_key, worklog_synced_seconds, details, comments_json, is_viewed) "
         "VALUES (:list_id, :description, :done, :status, :priority, :creation_date, "
-        ":completion_date, :duration_seconds, :timer_seconds, :sort_order, :jira_key, :jira_synced_seconds, :details, :comments_json, :is_viewed)"
+        ":completion_date, :duration_seconds, :timer_seconds, :sort_order, :remote_key, :worklog_synced_seconds, :details, :comments_json, :is_viewed)"
     ));
     q.bindValue(QStringLiteral(":list_id"), nonNullString(listId));
     q.bindValue(QStringLiteral(":description"), nonNullString(task.description()));
@@ -240,8 +240,8 @@ qint64 TaskRepository::insertTaskOnTopAndReorder(const QString& listId, const Tx
     q.bindValue(QStringLiteral(":duration_seconds"), task.duration());
     q.bindValue(QStringLiteral(":timer_seconds"), task.timerValue());
     q.bindValue(QStringLiteral(":sort_order"), 0);
-    q.bindValue(QStringLiteral(":jira_key"), nonNullString(task.jiraKey()));
-    q.bindValue(QStringLiteral(":jira_synced_seconds"), task.jiraSyncedSeconds());
+    q.bindValue(QStringLiteral(":remote_key"), nonNullString(task.remoteKey()));
+    q.bindValue(QStringLiteral(":worklog_synced_seconds"), task.worklogSyncedSeconds());
     q.bindValue(QStringLiteral(":details"), nonNullString(task.details()));
     q.bindValue(QStringLiteral(":comments_json"), nonNullString(serializeCommentsList(task.comments())));
     q.bindValue(QStringLiteral(":is_viewed"), task.isViewed() ? 1 : 0);
@@ -286,7 +286,7 @@ bool TaskRepository::updateTask(const TxtTask& task) {
         "UPDATE tasks SET description = :description, done = :done, status = :status, priority = :priority, "
         "creation_date = :creation_date, completion_date = :completion_date, "
         "duration_seconds = :duration_seconds, timer_seconds = :timer_seconds, "
-        "jira_key = :jira_key, jira_synced_seconds = :jira_synced_seconds, "
+        "remote_key = :remote_key, worklog_synced_seconds = :worklog_synced_seconds, "
         "details = :details, comments_json = :comments_json, is_viewed = :is_viewed "
         "WHERE id = :id"
     ));
@@ -298,8 +298,8 @@ bool TaskRepository::updateTask(const TxtTask& task) {
     q.bindValue(QStringLiteral(":completion_date"), task.completionDate().isValid() ? task.completionDate().toString(Qt::ISODate) : QStringLiteral(""));
     q.bindValue(QStringLiteral(":duration_seconds"), task.duration());
     q.bindValue(QStringLiteral(":timer_seconds"), task.timerValue());
-    q.bindValue(QStringLiteral(":jira_key"), nonNullString(task.jiraKey()));
-    q.bindValue(QStringLiteral(":jira_synced_seconds"), task.jiraSyncedSeconds());
+    q.bindValue(QStringLiteral(":remote_key"), nonNullString(task.remoteKey()));
+    q.bindValue(QStringLiteral(":worklog_synced_seconds"), task.worklogSyncedSeconds());
     q.bindValue(QStringLiteral(":details"), nonNullString(task.details()));
     q.bindValue(QStringLiteral(":comments_json"), nonNullString(serializeCommentsList(task.comments())));
     q.bindValue(QStringLiteral(":is_viewed"), task.isViewed() ? 1 : 0);
@@ -439,15 +439,15 @@ bool TaskRepository::moveTaskDoneAndReorder(const TxtTask& task, int newOrder, c
     return database.commit();
 }
 
-bool TaskRepository::updateTaskTimer(qint64 taskId, quint32 timerSeconds, quint32 jiraSyncedSeconds) {
+bool TaskRepository::updateTaskTimer(qint64 taskId, quint32 timerSeconds, quint32 worklogSyncedSeconds) {
     if (taskId < 0) return false;
     QSqlQuery q(db());
     q.prepare(QStringLiteral(
-        "UPDATE tasks SET timer_seconds = :timer_seconds, jira_synced_seconds = :jira_synced_seconds "
+        "UPDATE tasks SET timer_seconds = :timer_seconds, worklog_synced_seconds = :worklog_synced_seconds "
         "WHERE id = :id"
     ));
     q.bindValue(QStringLiteral(":timer_seconds"), timerSeconds);
-    q.bindValue(QStringLiteral(":jira_synced_seconds"), jiraSyncedSeconds);
+    q.bindValue(QStringLiteral(":worklog_synced_seconds"), worklogSyncedSeconds);
     q.bindValue(QStringLiteral(":id"), taskId);
     return q.exec() && q.numRowsAffected() > 0;
 }
@@ -558,8 +558,8 @@ QVector<RemoteTaskRef> TaskRepository::loadRemoteTaskRefs() const {
     QVector<RemoteTaskRef> result;
     QSqlQuery q(db());
     if (!q.exec(QStringLiteral(
-            "SELECT t.id, t.list_id, COALESCE(l.name, ''), t.jira_key, t.done, t.status, t.description, t.details "
-            "FROM tasks t LEFT JOIN lists l ON t.list_id = l.id WHERE t.jira_key != ''"))) {
+            "SELECT t.id, t.list_id, COALESCE(l.name, ''), t.remote_key, t.done, t.status, t.description, t.details "
+            "FROM tasks t LEFT JOIN lists l ON t.list_id = l.id WHERE t.remote_key != ''"))) {
         return result;
     }
     while (q.next()) {
@@ -567,7 +567,7 @@ QVector<RemoteTaskRef> TaskRepository::loadRemoteTaskRefs() const {
         ref.id = q.value(0).toLongLong();
         ref.listId = q.value(1).toString();
         ref.listName = q.value(2).toString();
-        ref.jiraKey = q.value(3).toString();
+        ref.remoteKey = q.value(3).toString();
         ref.done = q.value(4).toInt() != 0;
         ref.status = q.value(5).toString();
         ref.description = q.value(6).toString();
@@ -579,10 +579,10 @@ QVector<RemoteTaskRef> TaskRepository::loadRemoteTaskRefs() const {
 
 bool TaskRepository::setRemoteIssueLinks(const QString& listId, const QString& issueKey, const QVariantList& links) {
     QSqlQuery q(db());
-    q.prepare(QStringLiteral("UPDATE tasks SET links_json = :links WHERE list_id = :list_id AND jira_key = :jira_key"));
+    q.prepare(QStringLiteral("UPDATE tasks SET links_json = :links WHERE list_id = :list_id AND remote_key = :remote_key"));
     q.bindValue(QStringLiteral(":links"), nonNullString(serializeCommentsList(links)));
     q.bindValue(QStringLiteral(":list_id"), listId);
-    q.bindValue(QStringLiteral(":jira_key"), issueKey);
+    q.bindValue(QStringLiteral(":remote_key"), issueKey);
     return q.exec();
 }
 
@@ -590,7 +590,7 @@ bool TaskRepository::renameRemoteIssueKey(const QString& listId, const QString& 
     if (listId.isEmpty() || oldKey.isEmpty() || newKey.isEmpty() || oldKey == newKey) return true;
     QSqlDatabase database = db();
     QSqlQuery taken(database);
-    taken.prepare(QStringLiteral("SELECT 1 FROM tasks WHERE list_id = :list_id AND jira_key = :new_key LIMIT 1"));
+    taken.prepare(QStringLiteral("SELECT 1 FROM tasks WHERE list_id = :list_id AND remote_key = :new_key LIMIT 1"));
     taken.bindValue(QStringLiteral(":list_id"), listId);
     taken.bindValue(QStringLiteral(":new_key"), newKey);
     if (!taken.exec()) {
@@ -601,7 +601,7 @@ bool TaskRepository::renameRemoteIssueKey(const QString& listId, const QString& 
 
     for (const QString& table : {QStringLiteral("tasks"), QStringLiteral("activity_log")}) {
         QSqlQuery upd(database);
-        upd.prepare(QStringLiteral("UPDATE %1 SET jira_key = :new_key WHERE list_id = :list_id AND jira_key = :old_key").arg(table));
+        upd.prepare(QStringLiteral("UPDATE %1 SET remote_key = :new_key WHERE list_id = :list_id AND remote_key = :old_key").arg(table));
         upd.bindValue(QStringLiteral(":new_key"), newKey);
         upd.bindValue(QStringLiteral(":list_id"), listId);
         upd.bindValue(QStringLiteral(":old_key"), oldKey);
@@ -635,10 +635,10 @@ bool TaskRepository::upsertRemoteIssueTask(const QString& listId,
     QSqlDatabase database = db();
     QSqlQuery check(database);
     check.prepare(QStringLiteral(
-        "SELECT id, duration_seconds, details, status, comments_json, completion_date, done, sort_order FROM tasks WHERE list_id = :list_id AND jira_key = :jira_key LIMIT 1"
+        "SELECT id, duration_seconds, details, status, comments_json, completion_date, done, sort_order FROM tasks WHERE list_id = :list_id AND remote_key = :remote_key LIMIT 1"
     ));
     check.bindValue(QStringLiteral(":list_id"), nonNullString(listId));
-    check.bindValue(QStringLiteral(":jira_key"), nonNullString(issueKey));
+    check.bindValue(QStringLiteral(":remote_key"), nonNullString(issueKey));
     if (!check.exec()) {
         qWarning() << "TaskRepository::upsertRemoteIssueTask check query failed:" << check.lastError().text();
         return false;

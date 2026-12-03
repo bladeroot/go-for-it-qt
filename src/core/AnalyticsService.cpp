@@ -129,7 +129,7 @@ QVariantMap AnalyticsService::getProductivityStats(const QString& period, const 
     struct TaskAgg {
         QString listId;
         QString description;
-        QString jiraKey;
+        QString remoteKey;
         QString listName;
         quint64 seconds = 0;
         int sessions = 0;
@@ -174,12 +174,12 @@ QVariantMap AnalyticsService::getProductivityStats(const QString& period, const 
         }
 
         // Task Aggregation
-        const QString taskIdentifier = (!r.jiraKey.isEmpty() ? r.jiraKey : r.taskDescription.trimmed());
+        const QString taskIdentifier = (!r.remoteKey.isEmpty() ? r.remoteKey : r.taskDescription.trimmed());
         const QString aggKey = r.listId + QLatin1Char('\x1f') + taskIdentifier;
         TaskAgg& item = taskMap[aggKey];
         item.listId = r.listId;
         item.description = r.taskDescription;
-        item.jiraKey = r.jiraKey;
+        item.remoteKey = r.remoteKey;
         item.listName = r.listName;
         item.seconds += r.runtimeSeconds;
         item.sessions++;
@@ -232,7 +232,7 @@ QVariantMap AnalyticsService::getProductivityStats(const QString& period, const 
             {QStringLiteral("key"), it.key()},
             {QStringLiteral("listId"), t.listId},
             {QStringLiteral("description"), t.description},
-            {QStringLiteral("jiraKey"), t.jiraKey},
+            {QStringLiteral("remoteKey"), t.remoteKey},
             {QStringLiteral("listName"), t.listName},
             {QStringLiteral("seconds"), static_cast<double>(t.seconds)},
             {QStringLiteral("formattedTime"), formatDuration(t.seconds)},
@@ -342,7 +342,7 @@ bool AnalyticsService::exportBillingCsv(const QString& filePath,
     for (const QVariant& tv : tasks) {
         const QVariantMap m = tv.toMap();
         const QString desc = escapeCsvField(m.value(QStringLiteral("description")).toString());
-        const QString key = escapeCsvField(m.value(QStringLiteral("jiraKey")).toString());
+        const QString key = escapeCsvField(m.value(QStringLiteral("remoteKey")).toString());
         const QString listName = escapeCsvField(m.value(QStringLiteral("listName")).toString());
         const QString duration = m.value(QStringLiteral("formattedTime")).toString();
         const double hours = m.value(QStringLiteral("hours")).toDouble();
@@ -468,7 +468,7 @@ bool AnalyticsService::exportBillingPdf(const QString& filePath,
     for (const QVariant& tv : tasks) {
         const QVariantMap tm = tv.toMap();
         const QString desc = tm.value(QStringLiteral("description")).toString().toHtmlEscaped();
-        const QString key = tm.value(QStringLiteral("jiraKey")).toString();
+        const QString key = tm.value(QStringLiteral("remoteKey")).toString();
         const QString keyBadge = !key.isEmpty() ? QStringLiteral("<span class=\"badge\">%1</span>").arg(key.toHtmlEscaped()) : QStringLiteral("-");
         const QString listName = tm.value(QStringLiteral("listName")).toString().toHtmlEscaped();
         const int sessions = tm.value(QStringLiteral("sessions")).toInt();

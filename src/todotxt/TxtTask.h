@@ -52,8 +52,8 @@ public:
                                 const QDate& completionDate,
                                 quint32 duration,
                                 quint32 timerValue,
-                                const QString& jiraKey = {},
-                                quint32 jiraSyncedSeconds = 0,
+                                const QString& remoteKey = {},
+                                quint32 worklogSyncedSeconds = 0,
                                 const QString& details = {},
                                 const QVariantList& comments = {},
                                 bool isViewed = true,
@@ -73,11 +73,11 @@ public:
     [[nodiscard]] const QString& listProvider() const noexcept { return m_listProvider; }
     void setListProvider(const QString& provider) { m_listProvider = provider; }
 
-    [[nodiscard]] const QString& jiraKey() const noexcept { return m_jiraKey; }
-    void setJiraKey(const QString& key) { m_jiraKey = key; }
+    [[nodiscard]] const QString& remoteKey() const noexcept { return m_remoteKey; }
+    void setRemoteKey(const QString& key) { m_remoteKey = key; }
 
-    [[nodiscard]] quint32 jiraSyncedSeconds() const noexcept { return m_jiraSyncedSeconds; }
-    void setJiraSyncedSeconds(quint32 sec) noexcept { m_jiraSyncedSeconds = sec; }
+    [[nodiscard]] quint32 worklogSyncedSeconds() const noexcept { return m_worklogSyncedSeconds; }
+    void setWorklogSyncedSeconds(quint32 sec) noexcept { m_worklogSyncedSeconds = sec; }
 
     [[nodiscard]] const QString& details() const noexcept { return m_details; }
     void setDetails(const QString& details) { m_details = details; }
@@ -159,7 +159,7 @@ private:
 
     qint64 m_id = -1;
     QString m_description;
-    QString m_jiraKey;
+    QString m_remoteKey;
     QString m_status = QStringLiteral("todo");
     QString m_details;
     QVariantList m_comments;
@@ -170,7 +170,7 @@ private:
     QDate m_dueDate;
     quint32 m_timerValue = 0;
     quint32 m_duration = 0;
-    quint32 m_jiraSyncedSeconds = 0;
+    quint32 m_worklogSyncedSeconds = 0;
     quint8 m_priority = NoPriority;
     bool m_done = false;
     bool m_isViewed = true;

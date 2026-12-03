@@ -19,7 +19,7 @@ Item {
         timerTaskDetailsDialog.openForTask(
             false,
             info.proxyRow !== undefined ? info.proxyRow : -1,
-            info.jiraKey !== "" ? info.jiraKey : info.description,
+            info.remoteKey !== "" ? info.remoteKey : info.description,
             info.status,
             info.details,
             info.comments,

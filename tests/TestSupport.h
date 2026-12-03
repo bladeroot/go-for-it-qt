@@ -116,8 +116,8 @@ inline gofi::TodoListEntry makeStatusPushEntry(const QString& provider, const QT
     gofi::TodoListEntry entry;
     entry.id = QStringLiteral("kb86_%1").arg(provider.toLower());
     entry.provider = provider;
-    entry.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
-    entry.jiraUser = QStringLiteral("user@example.com");
+    entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+    entry.serverUser = QStringLiteral("user@example.com");
     entry.apiToken = QStringLiteral("token");
     entry.syncStatusToRemote = true;
     return entry;

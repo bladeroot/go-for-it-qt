@@ -182,7 +182,7 @@ struct IssueTrackerService::YouTrackSyncState {
 };
 
 void IssueTrackerService::fetchYouTrackIssues(const TodoListEntry& entry) {
-    const QString baseUrl = normalizeBaseUrl(entry.jiraUrl);
+    const QString baseUrl = normalizeBaseUrl(entry.serverUrl);
     if (baseUrl.isEmpty()) {
         emit syncFailed(entry.id, tr("YouTrack Server URL is empty."));
         return;
@@ -191,9 +191,9 @@ void IssueTrackerService::fetchYouTrackIssues(const TodoListEntry& entry) {
     startSyncOperation();
     setStatusMessage(tr("Syncing issues from YouTrack..."));
 
-    const QString ytQuery = entry.jiraJql.trimmed().isEmpty()
+    const QString ytQuery = entry.remoteQuery.trimmed().isEmpty()
         ? QStringLiteral("for: me #Unresolved sort by: created asc")
-        : entry.jiraJql.trimmed();
+        : entry.remoteQuery.trimmed();
 
     auto state = std::make_shared<YouTrackSyncState>();
     fetchYouTrackPage(entry, state, baseUrl, ytQuery);
@@ -312,7 +312,7 @@ void IssueTrackerService::fetchYouTrackStatuses(const QString& baseUrl, const To
             }
         }
         // Fallback for non-admin YouTrack users: extract states from issues
-        QUrl fallbackUrl(tempEntry.jiraUrl + QStringLiteral("/api/issues?$top=100&fields=customFields(name,value(name,isResolved))"));
+        QUrl fallbackUrl(tempEntry.serverUrl + QStringLiteral("/api/issues?$top=100&fields=customFields(name,value(name,isResolved))"));
         QNetworkRequest fbReq(fallbackUrl);
         applyAuthHeader(fbReq, tempEntry);
         QNetworkReply* fbReply = m_nam.get(fbReq);
@@ -459,7 +459,7 @@ void IssueTrackerService::postYouTrackComment(const TodoListEntry& listEntry,
 }
 
 QUrl IssueTrackerService::buildYouTrackBrowserUrl(const TodoListEntry& listEntry, const QString& issueKey) {
-    const QString baseUrl = normalizeBaseUrl(listEntry.jiraUrl);
+    const QString baseUrl = normalizeBaseUrl(listEntry.serverUrl);
     const QString key = issueKey.trimmed();
     if (!baseUrl.isEmpty() && !key.isEmpty()) {
         return QUrl(baseUrl + QStringLiteral("/issue/") + key);

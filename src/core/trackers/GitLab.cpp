@@ -218,7 +218,7 @@ struct IssueTrackerService::GitLabCombinedSyncState {
 };
 
 void IssueTrackerService::fetchGitLabIssues(const TodoListEntry& entry) {
-    QString baseUrl = normalizeBaseUrl(entry.jiraUrl);
+    QString baseUrl = normalizeBaseUrl(entry.serverUrl);
     if (baseUrl.isEmpty()) {
         baseUrl = QStringLiteral("https://gitlab.com");
     }
@@ -226,7 +226,7 @@ void IssueTrackerService::fetchGitLabIssues(const TodoListEntry& entry) {
     startSyncOperation();
     setStatusMessage(tr("Syncing issues and merge requests from GitLab..."));
 
-    const QString projectSpec = entry.jiraJql.trimmed();
+    const QString projectSpec = entry.remoteQuery.trimmed();
     QString issuesPath;
     QString mrPath;
     if (projectSpec.startsWith(QStringLiteral("group:"), Qt::CaseInsensitive)) {
@@ -397,7 +397,7 @@ void IssueTrackerService::postGitLabWorklog(const TodoListEntry& listEntry, qint
     const QString resource = isMr ? QStringLiteral("merge_requests") : QStringLiteral("issues");
 
     if (proj.isEmpty()) {
-        proj = listEntry.jiraJql.trimmed();
+        proj = listEntry.remoteQuery.trimmed();
         if (proj.contains(QLatin1Char('=')) || proj.contains(QLatin1Char('&'))) proj.clear();
     }
     if (proj.isEmpty()) {
@@ -465,7 +465,7 @@ void IssueTrackerService::updateGitLabDescription(const TodoListEntry& listEntry
     const QString resource = isMr ? QStringLiteral("merge_requests") : QStringLiteral("issues");
 
     if (proj.isEmpty()) {
-        proj = listEntry.jiraJql.trimmed();
+        proj = listEntry.remoteQuery.trimmed();
         if (proj.contains(QLatin1Char('=')) || proj.contains(QLatin1Char('&'))) proj.clear();
     }
     if (proj.isEmpty()) {
@@ -513,7 +513,7 @@ void IssueTrackerService::updateGitLabStatusRemote(const TodoListEntry& listEntr
     }
     if (iid.isEmpty()) return;
     if (proj.isEmpty()) {
-        proj = listEntry.jiraJql.trimmed();
+        proj = listEntry.remoteQuery.trimmed();
         if (proj.startsWith(QStringLiteral("group:"), Qt::CaseInsensitive) ||
             proj.contains(QLatin1Char('=')) || proj.contains(QLatin1Char('&'))) {
             proj.clear();
@@ -567,7 +567,7 @@ void IssueTrackerService::postGitLabComment(const TodoListEntry& listEntry, cons
     const QString resource = isMr ? QStringLiteral("merge_requests") : QStringLiteral("issues");
 
     if (proj.isEmpty()) {
-        proj = listEntry.jiraJql.trimmed();
+        proj = listEntry.remoteQuery.trimmed();
         if (proj.contains(QLatin1Char('=')) || proj.contains(QLatin1Char('&'))) proj.clear();
     }
     if (proj.isEmpty()) {
@@ -596,7 +596,7 @@ void IssueTrackerService::postGitLabComment(const TodoListEntry& listEntry, cons
 }
 
 QUrl IssueTrackerService::buildGitLabBrowserUrl(const TodoListEntry& listEntry, const QString& issueKey) {
-    QString baseUrl = normalizeBaseUrl(listEntry.jiraUrl);
+    QString baseUrl = normalizeBaseUrl(listEntry.serverUrl);
     if (baseUrl.isEmpty()) {
         baseUrl = QStringLiteral("https://gitlab.com");
     }
@@ -631,7 +631,7 @@ QUrl IssueTrackerService::buildGitLabBrowserUrl(const TodoListEntry& listEntry, 
     }
 
     if (project.isEmpty()) {
-        const QString spec = listEntry.jiraJql.trimmed();
+        const QString spec = listEntry.remoteQuery.trimmed();
         if (!spec.contains(QLatin1Char('=')) && !spec.contains(QLatin1Char('&')) && spec.contains(QLatin1Char('/'))) {
             project = spec;
         }
@@ -647,7 +647,7 @@ QUrl IssueTrackerService::buildGitLabBrowserUrl(const TodoListEntry& listEntry, 
         const QString itemType = isMr ? QStringLiteral("merge_requests") : QStringLiteral("issues");
         return QUrl(QStringLiteral("%1/%2/-/%3/%4").arg(baseUrl, project, itemType, iid));
     }
-    if (!baseUrl.isEmpty() && !listEntry.jiraUrl.trimmed().isEmpty()) {
+    if (!baseUrl.isEmpty() && !listEntry.serverUrl.trimmed().isEmpty()) {
         return QUrl(baseUrl);
     }
     return {};

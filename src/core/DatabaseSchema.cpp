@@ -1,4 +1,5 @@
 #include "DatabaseSchema.h"
+#include <QSqlError>
 #include <QDebug>
 #include <iterator>
 #include <QSqlQuery>
@@ -19,9 +20,9 @@ bool DatabaseSchema::setUserVersion(QSqlDatabase database, int version) {
     return q.exec(QStringLiteral("PRAGMA user_version = %1;").arg(version));
 }
 
-bool DatabaseSchema::ensureUniqueJiraIndex(QSqlDatabase database) {
+bool DatabaseSchema::ensureUniqueRemoteKeyIndex(QSqlDatabase database) {
     QSqlQuery q(database);
-    if (!q.exec(QStringLiteral("SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_tasks_list_jira_key';"))) {
+    if (!q.exec(QStringLiteral("SELECT 1 FROM sqlite_master WHERE type='index' AND name IN ('idx_tasks_list_jira_key', 'idx_tasks_list_remote_key');"))) {
         return false;
     }
     if (q.next()) {
@@ -35,24 +36,45 @@ bool DatabaseSchema::ensureUniqueJiraIndex(QSqlDatabase database) {
         return true;
     }
 
+    // Runs before the migrations, so the columns may still have their names from before version 8.
+    QString key = QStringLiteral("remote_key");
+    QString synced = QStringLiteral("worklog_synced_seconds");
+    QString index = QStringLiteral("idx_tasks_list_remote_key");
+    if (!q.exec(QStringLiteral("PRAGMA table_info(tasks);"))) {
+        return false;
+    }
+    bool hasNewKey = false;
+    bool hasOldSynced = false;
+    while (q.next()) {
+        const QString column = q.value(1).toString();
+        if (column == QLatin1String("remote_key")) hasNewKey = true;
+        if (column == QLatin1String("jira_synced_seconds")) hasOldSynced = true;
+    }
+    if (!hasNewKey) {
+        key = QStringLiteral("jira_key");
+        index = QStringLiteral("idx_tasks_list_jira_key");
+    }
+    if (hasOldSynced) {
+        synced = QStringLiteral("jira_synced_seconds");
+    }
+
     if (!database.transaction()) {
         return false;
     }
     if (!q.exec(QStringLiteral(
         "UPDATE tasks "
-        "SET timer_seconds = (SELECT SUM(t2.timer_seconds) FROM tasks t2 WHERE t2.list_id = tasks.list_id AND t2.jira_key = tasks.jira_key AND t2.jira_key != ''), "
-        "    duration_seconds = (SELECT MAX(t2.duration_seconds) FROM tasks t2 WHERE t2.list_id = tasks.list_id AND t2.jira_key = tasks.jira_key AND t2.jira_key != ''), "
-        "    jira_synced_seconds = (SELECT SUM(t2.jira_synced_seconds) FROM tasks t2 WHERE t2.list_id = tasks.list_id AND t2.jira_key = tasks.jira_key AND t2.jira_key != '') "
-        "WHERE id IN (SELECT MIN(id) FROM tasks WHERE jira_key != '' GROUP BY list_id, jira_key HAVING COUNT(*) > 1);"
-    ))) {
+        "SET timer_seconds = (SELECT SUM(t2.timer_seconds) FROM tasks t2 WHERE t2.list_id = tasks.list_id AND t2.%1 = tasks.%1 AND t2.%1 != ''), "
+        "    duration_seconds = (SELECT MAX(t2.duration_seconds) FROM tasks t2 WHERE t2.list_id = tasks.list_id AND t2.%1 = tasks.%1 AND t2.%1 != ''), "
+        "    %2 = (SELECT SUM(t2.%2) FROM tasks t2 WHERE t2.list_id = tasks.list_id AND t2.%1 = tasks.%1 AND t2.%1 != '') "
+        "WHERE id IN (SELECT MIN(id) FROM tasks WHERE %1 != '' GROUP BY list_id, %1 HAVING COUNT(*) > 1);").arg(key, synced))) {
         database.rollback();
         return false;
     }
-    if (!q.exec(QStringLiteral("DELETE FROM tasks WHERE jira_key != '' AND id NOT IN (SELECT MIN(id) FROM tasks WHERE jira_key != '' GROUP BY list_id, jira_key);"))) {
+    if (!q.exec(QStringLiteral("DELETE FROM tasks WHERE %1 != '' AND id NOT IN (SELECT MIN(id) FROM tasks WHERE %1 != '' GROUP BY list_id, %1);").arg(key))) {
         database.rollback();
         return false;
     }
-    if (!q.exec(QStringLiteral("CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_list_jira_key ON tasks(list_id, jira_key) WHERE jira_key != '';"))) {
+    if (!q.exec(QStringLiteral("CREATE UNIQUE INDEX IF NOT EXISTS %2 ON tasks(list_id, %1) WHERE %1 != '';").arg(key, index))) {
         database.rollback();
         return false;
     }
@@ -79,7 +101,7 @@ bool DatabaseSchema::createSchema(QSqlDatabase database) {
         return true;
     }
 
-    if (!ensureUniqueJiraIndex(database)) {
+    if (!ensureUniqueRemoteKeyIndex(database)) {
         return false;
     }
     if (version == CurrentSchemaVersion) {
@@ -91,6 +113,7 @@ bool DatabaseSchema::createSchema(QSqlDatabase database) {
             return false;
         }
         const bool hasListsTable = q.next() && q.value(0).toInt() > 0;
+        q.finish();  // an open read of sqlite_master would lock the schema for the migration steps
         if (!hasListsTable) {
             if (!initializeFreshDatabase(database)) {
                 return false;
@@ -114,6 +137,7 @@ bool DatabaseSchema::createSchema(QSqlDatabase database) {
         {5, &DatabaseSchema::migrateLegacyDatabase},
         {6, &DatabaseSchema::createRemoteOutbox},
         {7, &DatabaseSchema::addTaskLinksColumn},
+        {8, &DatabaseSchema::renameTrackerColumns},
     };
     static_assert(steps[std::size(steps) - 1].targetVersion == CurrentSchemaVersion,
                   "the last migration step must reach CurrentSchemaVersion");
@@ -147,9 +171,9 @@ bool DatabaseSchema::initializeFreshDatabase(QSqlDatabase database) {
             "  add_creation_dates INTEGER NOT NULL DEFAULT 1,"
             "  reminder_time INTEGER NOT NULL DEFAULT -1,"
             "  custom_schedule TEXT NOT NULL DEFAULT '',"
-            "  jira_url TEXT NOT NULL DEFAULT '',"
-            "  jira_user TEXT NOT NULL DEFAULT '',"
-            "  jira_jql TEXT NOT NULL DEFAULT '',"
+            "  server_url TEXT NOT NULL DEFAULT '',"
+            "  server_user TEXT NOT NULL DEFAULT '',"
+            "  remote_query TEXT NOT NULL DEFAULT '',"
             "  api_token TEXT NOT NULL DEFAULT '',"
             "  auto_worklog INTEGER NOT NULL DEFAULT 1,"
             "  sync_status_to_remote INTEGER NOT NULL DEFAULT 0,"
@@ -173,8 +197,8 @@ bool DatabaseSchema::initializeFreshDatabase(QSqlDatabase database) {
             "  duration_seconds INTEGER NOT NULL DEFAULT 0,"
             "  timer_seconds INTEGER NOT NULL DEFAULT 0,"
             "  sort_order INTEGER NOT NULL DEFAULT 0,"
-            "  jira_key TEXT NOT NULL DEFAULT '',"
-            "  jira_synced_seconds INTEGER NOT NULL DEFAULT 0,"
+            "  remote_key TEXT NOT NULL DEFAULT '',"
+            "  worklog_synced_seconds INTEGER NOT NULL DEFAULT 0,"
             "  details TEXT NOT NULL DEFAULT '',"
             "  comments_json TEXT NOT NULL DEFAULT '',"
             "  is_viewed INTEGER NOT NULL DEFAULT 1,"
@@ -188,7 +212,7 @@ bool DatabaseSchema::initializeFreshDatabase(QSqlDatabase database) {
         return false;
     }
 
-    if (!q.exec(QStringLiteral("CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_list_jira_key ON tasks(list_id, jira_key) WHERE jira_key != '';"))) {
+    if (!q.exec(QStringLiteral("CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_list_remote_key ON tasks(list_id, remote_key) WHERE remote_key != '';"))) {
         return false;
     }
 
@@ -198,7 +222,7 @@ bool DatabaseSchema::initializeFreshDatabase(QSqlDatabase database) {
             "  list_id TEXT NOT NULL,"
             "  list_name TEXT NOT NULL,"
             "  task_id INTEGER NOT NULL DEFAULT -1,"
-            "  jira_key TEXT NOT NULL DEFAULT '',"
+            "  remote_key TEXT NOT NULL DEFAULT '',"
             "  task_description TEXT NOT NULL,"
             "  start_time_utc INTEGER NOT NULL,"
             "  runtime_seconds INTEGER NOT NULL,"
@@ -308,7 +332,7 @@ bool DatabaseSchema::migrateLegacyDatabase(QSqlDatabase database) {
     if (!q.exec(QStringLiteral("UPDATE tasks SET status = 'done' WHERE done = 1 AND status = 'todo';"))) return false;
     if (!q.exec(QStringLiteral("CREATE INDEX IF NOT EXISTS idx_tasks_list_done_order ON tasks(list_id, done, sort_order);"))) return false;
 
-    if (!ensureUniqueJiraIndex(database)) {
+    if (!ensureUniqueRemoteKeyIndex(database)) {
         return false;
     }
 
@@ -351,7 +375,7 @@ bool DatabaseSchema::createRemoteOutbox(QSqlDatabase database) {
                "CREATE TABLE IF NOT EXISTS remote_outbox ("
                "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
                "  list_id TEXT NOT NULL,"
-               "  jira_key TEXT NOT NULL,"
+               "  remote_key TEXT NOT NULL,"
                "  kind TEXT NOT NULL,"
                "  payload TEXT NOT NULL DEFAULT '',"
                "  done INTEGER NOT NULL DEFAULT 0,"
@@ -382,6 +406,46 @@ bool DatabaseSchema::addTaskLinksColumn(QSqlDatabase database) {
         if (q.value(1).toString() == QLatin1String("links_json")) return true;
     }
     return q.exec(QStringLiteral("ALTER TABLE tasks ADD COLUMN links_json TEXT NOT NULL DEFAULT '';"));
+}
+
+// Version 8: columns named after Jira, from when it was the only tracker, get neutral names.
+bool DatabaseSchema::renameTrackerColumns(QSqlDatabase database) {
+    QSqlQuery q(database);
+    const auto columnsOf = [&q](const QString& table) {
+        QStringList columns;
+        if (q.exec(QStringLiteral("PRAGMA table_info(%1);").arg(table))) {
+            while (q.next()) columns << q.value(1).toString();
+        }
+        return columns;
+    };
+    const struct { const char* table; const char* from; const char* to; } renames[] = {
+        {"tasks", "jira_key", "remote_key"},
+        {"tasks", "jira_synced_seconds", "worklog_synced_seconds"},
+        {"activity_log", "jira_key", "remote_key"},
+        {"remote_outbox", "jira_key", "remote_key"},
+        {"lists", "jira_url", "server_url"},
+        {"lists", "jira_user", "server_user"},
+        {"lists", "jira_jql", "remote_query"},
+    };
+    if (!database.transaction()) return false;
+    bool ok = q.exec(QStringLiteral("DROP INDEX IF EXISTS idx_tasks_list_jira_key;"));
+    for (const auto& r : renames) {
+        if (!ok) break;
+        const QStringList columns = columnsOf(QLatin1String(r.table));
+        if (columns.contains(QLatin1String(r.from)) && !columns.contains(QLatin1String(r.to))) {
+            ok = q.exec(QStringLiteral("ALTER TABLE %1 RENAME COLUMN %2 TO %3;")
+                            .arg(QLatin1String(r.table), QLatin1String(r.from), QLatin1String(r.to)));
+        }
+    }
+    ok = ok && q.exec(QStringLiteral("CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_list_remote_key ON tasks(list_id, remote_key) WHERE remote_key != '';"));
+    if (!ok) {
+        qWarning() << "DatabaseSchema: renaming the tracker columns failed:" << q.lastQuery() << q.lastError().text();
+    }
+    if (!ok || !database.commit()) {
+        database.rollback();
+        return false;
+    }
+    return true;
 }
 
 } // namespace gofi

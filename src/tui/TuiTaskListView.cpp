@@ -93,10 +93,10 @@ QString TuiTaskListView::openSelectedTaskInBrowser() {
 
     const QModelIndex idx = proxy->index(m_selectedRow, 0);
     const QString listId = proxy->data(idx, TaskStoreModel::ListIdRole).toString();
-    const QString jiraKey = proxy->data(idx, TaskStoreModel::JiraKeyRole).toString();
+    const QString remoteKey = proxy->data(idx, TaskStoreModel::RemoteKeyRole).toString();
     const QString desc = proxy->data(idx, TaskStoreModel::DescriptionRole).toString();
 
-    const QUrl taskUrl = m_app->getTaskBrowserUrl(listId, jiraKey, desc);
+    const QUrl taskUrl = m_app->getTaskBrowserUrl(listId, remoteKey, desc);
     if (taskUrl.isValid() && !taskUrl.isEmpty()) {
         m_app->openUrlExternally(taskUrl);
         return tr("Opening in browser: %1").arg(taskUrl.toString());
@@ -750,8 +750,8 @@ QString TuiTaskListView::renderTaskList(int bodyRows, int cols) {
                 + prioBadge);
 
             const QString listId = proxy->data(idx, TaskStoreModel::ListIdRole).toString();
-            const QString jiraKey = proxy->data(idx, TaskStoreModel::JiraKeyRole).toString();
-            const QUrl taskUrl = m_app ? m_app->getTaskBrowserUrl(listId, jiraKey, desc) : QUrl();
+            const QString remoteKey = proxy->data(idx, TaskStoreModel::RemoteKeyRole).toString();
+            const QUrl taskUrl = m_app ? m_app->getTaskBrowserUrl(listId, remoteKey, desc) : QUrl();
             if (taskUrl.isValid() && !taskUrl.isEmpty()) {
                 previewLines.append(FG_CYAN + tr("  🌐 Browser: %1 (press 'w' or 'gx' to open)").arg(taskUrl.toString()) + ESC_RESET);
             }

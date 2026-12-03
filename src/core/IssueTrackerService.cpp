@@ -51,7 +51,7 @@ void IssueTrackerService::queueStatusChange(const TodoListEntry& listEntry, cons
 
 void IssueTrackerService::queueDescriptionChange(const TodoListEntry& listEntry, const QString& issueKey,
                                                  const QString& markdownDetails) {
-    if (issueKey.trimmed().isEmpty() || normalizeBaseUrl(listEntry.jiraUrl).isEmpty()) return;
+    if (issueKey.trimmed().isEmpty() || normalizeBaseUrl(listEntry.serverUrl).isEmpty()) return;
     OutboxEntry e;
     e.listId = listEntry.id;
     e.issueKey = issueKey;
@@ -63,7 +63,7 @@ void IssueTrackerService::queueDescriptionChange(const TodoListEntry& listEntry,
 
 void IssueTrackerService::queueComment(const TodoListEntry& listEntry, const QString& issueKey,
                                        const QString& markdownComment) {
-    if (issueKey.trimmed().isEmpty() || markdownComment.trimmed().isEmpty() || normalizeBaseUrl(listEntry.jiraUrl).isEmpty()) return;
+    if (issueKey.trimmed().isEmpty() || markdownComment.trimmed().isEmpty() || normalizeBaseUrl(listEntry.serverUrl).isEmpty()) return;
     OutboxEntry e;
     e.listId = listEntry.id;
     e.issueKey = issueKey;
@@ -176,7 +176,7 @@ void IssueTrackerService::applyAuthHeader(QNetworkRequest& req, const TodoListEn
         }
     }
 
-    const QString user = entry.jiraUser.trimmed();
+    const QString user = entry.serverUser.trimmed();
     const QString token = entry.apiToken.trimmed();
     if (entry.provider == QStringLiteral("GitHub")) {
         req.setRawHeader("Accept", "application/vnd.github+json");
@@ -269,8 +269,8 @@ void IssueTrackerService::fetchRemotePriorities(const QString& provider,
 
     TodoListEntry tempEntry;
     tempEntry.provider = provider;
-    tempEntry.jiraUrl = baseUrl;
-    tempEntry.jiraUser = username;
+    tempEntry.serverUrl = baseUrl;
+    tempEntry.serverUser = username;
     tempEntry.apiToken = apiToken;
 
     if (!p) {
@@ -304,8 +304,8 @@ void IssueTrackerService::fetchRemoteStatuses(const QString& provider,
 
     TodoListEntry tempEntry;
     tempEntry.provider = provider;
-    tempEntry.jiraUrl = baseUrl;
-    tempEntry.jiraUser = username;
+    tempEntry.serverUrl = baseUrl;
+    tempEntry.serverUser = username;
     tempEntry.apiToken = apiToken;
 
     p->fetchRemoteStatuses(baseUrl, tempEntry, existingMapping);
@@ -395,17 +395,17 @@ void IssueTrackerService::processSyncedItems(const TodoListEntry& entry,
     if (canReconcile) {
         const auto localOpenTasks = db.loadTasks(entry.id, false);
         for (const TxtTask& t : localOpenTasks) {
-            if (!t.jiraKey().isEmpty() && !remoteKeys.contains(t.jiraKey()) && !queuedStatus.contains(t.jiraKey())) {
-                if (m_activeTaskChecker && m_activeTaskChecker(entry.id, t.jiraKey())) {
+            if (!t.remoteKey().isEmpty() && !remoteKeys.contains(t.remoteKey()) && !queuedStatus.contains(t.remoteKey())) {
+                if (m_activeTaskChecker && m_activeTaskChecker(entry.id, t.remoteKey())) {
                     // Do not close a task that currently has an active running timer!
                     continue;
                 }
                 bool isNew = false;
                 QString oldStatus;
                 if (db.upsertRemoteIssueTask(
-                    entry.id, t.jiraKey(), t.description(), QStringLiteral("done"),
+                    entry.id, t.remoteKey(), t.description(), QStringLiteral("done"),
                     t.priority(), t.duration(), t.details(), t.comments(), &isNew, &oldStatus)) {
-                    statusChanges.append(QStringLiteral("%1: %2 → done (closed remotely)").arg(t.jiraKey(), t.status()));
+                    statusChanges.append(QStringLiteral("%1: %2 → done (closed remotely)").arg(t.remoteKey(), t.status()));
                 } else {
                     hasDbError = true;
                     break;
@@ -433,7 +433,7 @@ void IssueTrackerService::processSyncedItems(const TodoListEntry& entry,
     }
 
     endSyncOperation();
-    const QUrl reqUrl(entry.jiraUrl);
+    const QUrl reqUrl(entry.serverUrl);
     const bool isInsecureHttp = reqUrl.scheme().compare(QStringLiteral("http"), Qt::CaseInsensitive) == 0 &&
                                 reqUrl.host() != QStringLiteral("localhost") &&
                                 reqUrl.host() != QStringLiteral("127.0.0.1") &&
@@ -478,7 +478,7 @@ void IssueTrackerService::postWorklog(const TodoListEntry& listEntry,
     }
     emit worklogPostRequested(listEntry.id, activityLogId);
     if (QStandardPaths::isTestModeEnabled()) return;
-    const QString baseUrl = normalizeBaseUrl(listEntry.jiraUrl);
+    const QString baseUrl = normalizeBaseUrl(listEntry.serverUrl);
     if (baseUrl.isEmpty()) {
         return;
     }
@@ -498,7 +498,7 @@ void IssueTrackerService::updateIssueDescription(const TodoListEntry& listEntry,
 {
     if (QStandardPaths::isTestModeEnabled()) return;
     if (issueKey.trimmed().isEmpty()) return;
-    const QString baseUrl = normalizeBaseUrl(listEntry.jiraUrl);
+    const QString baseUrl = normalizeBaseUrl(listEntry.serverUrl);
     if (baseUrl.isEmpty()) return;
 
     if (auto* p = providerFor(listEntry.provider)) {
@@ -515,7 +515,7 @@ void IssueTrackerService::updateIssueStatusRemote(const TodoListEntry& listEntry
     if (!listEntry.syncStatusToRemote) return;
     if (QStandardPaths::isTestModeEnabled()) return;
     if (issueKey.trimmed().isEmpty() || listEntry.apiToken.trimmed().isEmpty()) return;
-    const QString baseUrl = normalizeBaseUrl(listEntry.jiraUrl);
+    const QString baseUrl = normalizeBaseUrl(listEntry.serverUrl);
 
     auto failWithError = [this, listEntry, issueKey](int statusCode, const QString& errStr) {
         const QString errMsg = tr("Failed to update status for %1 on %2 (%3): %4")
@@ -554,7 +554,7 @@ void IssueTrackerService::postIssueComment(const TodoListEntry& listEntry,
 {
     if (QStandardPaths::isTestModeEnabled()) return;
     if (issueKey.trimmed().isEmpty() || markdownComment.trimmed().isEmpty()) return;
-    const QString baseUrl = normalizeBaseUrl(listEntry.jiraUrl);
+    const QString baseUrl = normalizeBaseUrl(listEntry.serverUrl);
     if (baseUrl.isEmpty()) return;
 
     if (auto* p = providerFor(listEntry.provider)) {

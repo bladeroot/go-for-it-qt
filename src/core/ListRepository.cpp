@@ -33,7 +33,7 @@ QVector<TodoListEntry> ListRepository::loadLists() const {
     QSqlQuery q(db());
     q.prepare(QStringLiteral(
         "SELECT id, name, provider, activity_log_path, add_creation_dates, "
-        "reminder_time, custom_schedule, jira_url, jira_user, jira_jql, api_token, auto_worklog, status_mapping, priority_mapping, sync_status_to_remote "
+        "reminder_time, custom_schedule, server_url, server_user, remote_query, api_token, auto_worklog, status_mapping, priority_mapping, sync_status_to_remote "
         "FROM lists ORDER BY sort_order ASC, rowid ASC"
     ));
     if (!q.exec()) {
@@ -51,9 +51,9 @@ QVector<TodoListEntry> ListRepository::loadLists() const {
         e.addCreationDates = q.value(4).toInt() != 0;
         e.reminderTime = q.value(5).toInt();
         e.customSchedule = deserializeSchedule(q.value(6).toString());
-        e.jiraUrl = q.value(7).toString();
-        e.jiraUser = q.value(8).toString();
-        e.jiraJql = q.value(9).toString();
+        e.serverUrl = q.value(7).toString();
+        e.serverUser = q.value(8).toString();
+        e.remoteQuery = q.value(9).toString();
         // Local lists have no token; tracker tokens are read below, all at once.
         const bool localList = e.provider.isEmpty() || e.provider == QStringLiteral("SQLite")
             || e.provider == QStringLiteral("Todo.txt");
@@ -84,9 +84,9 @@ bool ListRepository::saveList(const TodoListEntry& entry, int sortOrder) {
     QSqlQuery q(db());
     q.prepare(QStringLiteral(
         "INSERT INTO lists (id, name, provider, sort_order, activity_log_path, "
-        "add_creation_dates, reminder_time, custom_schedule, jira_url, jira_user, jira_jql, api_token, auto_worklog, status_mapping, priority_mapping, sync_status_to_remote) "
+        "add_creation_dates, reminder_time, custom_schedule, server_url, server_user, remote_query, api_token, auto_worklog, status_mapping, priority_mapping, sync_status_to_remote) "
         "VALUES (:id, :name, :provider, :sort_order, :activity_log_path, "
-        ":add_creation_dates, :reminder_time, :custom_schedule, :jira_url, :jira_user, :jira_jql, :api_token, :auto_worklog, :status_mapping, :priority_mapping, :sync_status_to_remote) "
+        ":add_creation_dates, :reminder_time, :custom_schedule, :server_url, :server_user, :remote_query, :api_token, :auto_worklog, :status_mapping, :priority_mapping, :sync_status_to_remote) "
         "ON CONFLICT(id) DO UPDATE SET "
         "  name = excluded.name,"
         "  provider = excluded.provider,"
@@ -95,9 +95,9 @@ bool ListRepository::saveList(const TodoListEntry& entry, int sortOrder) {
         "  add_creation_dates = excluded.add_creation_dates,"
         "  reminder_time = excluded.reminder_time,"
         "  custom_schedule = excluded.custom_schedule,"
-        "  jira_url = excluded.jira_url,"
-        "  jira_user = excluded.jira_user,"
-        "  jira_jql = excluded.jira_jql,"
+        "  server_url = excluded.server_url,"
+        "  server_user = excluded.server_user,"
+        "  remote_query = excluded.remote_query,"
         "  api_token = excluded.api_token,"
         "  auto_worklog = excluded.auto_worklog,"
         "  status_mapping = excluded.status_mapping,"
@@ -112,9 +112,9 @@ bool ListRepository::saveList(const TodoListEntry& entry, int sortOrder) {
     q.bindValue(QStringLiteral(":add_creation_dates"), entry.addCreationDates ? 1 : 0);
     q.bindValue(QStringLiteral(":reminder_time"), entry.reminderTime);
     q.bindValue(QStringLiteral(":custom_schedule"), nonNullString(serializeSchedule(entry.customSchedule)));
-    q.bindValue(QStringLiteral(":jira_url"), nonNullString(entry.jiraUrl));
-    q.bindValue(QStringLiteral(":jira_user"), nonNullString(entry.jiraUser));
-    q.bindValue(QStringLiteral(":jira_jql"), nonNullString(entry.jiraJql));
+    q.bindValue(QStringLiteral(":server_url"), nonNullString(entry.serverUrl));
+    q.bindValue(QStringLiteral(":server_user"), nonNullString(entry.serverUser));
+    q.bindValue(QStringLiteral(":remote_query"), nonNullString(entry.remoteQuery));
     q.bindValue(QStringLiteral(":api_token"), QStringLiteral(""));
     q.bindValue(QStringLiteral(":auto_worklog"), entry.autoWorklog ? 1 : 0);
     q.bindValue(QStringLiteral(":status_mapping"), nonNullString(serializeStatusMapping(entry.statusMapping)));
