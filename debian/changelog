@@ -1,3 +1,15 @@
+go-for-it-qt (2.0.10-1) unstable; urgency=medium
+
+  * Release 2.0.10.
+  * New Waiting and On Hold tabs with the new statuses "Waiting for Reply"
+    and "Blocked"; such tasks leave the To-Do list.
+  * Related tasks from Jira and YouTrack (links, parent, sub-tasks) and
+    merge requests found through links and mentioned issue keys.
+  * Database schema version 8: Jira-named columns get neutral names;
+    earlier versions cannot use the upgraded database.
+
+ -- Yurii Myronchuk <bladeroot@gmail.com>  Thu, 03 Dec 2026 23:26:15 +0100
+
 go-for-it-qt (2.0.9-1) unstable; urgency=medium
 
   * Release 2.0.9.
