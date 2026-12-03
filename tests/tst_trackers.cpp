@@ -2342,6 +2342,110 @@ private slots:
         db.close();
     }
 
+    // Related issues: Jira issue links (with the wording of the link type for this side), the parent and
+    // the sub-tasks; YouTrack links, with its "Subtask" type split into parent and sub-tasks. They are
+    // stored with the task, replaced on the next sync, and kept when a response does not carry them.
+    void testJiraAndYouTrackIssueLinksAreStored() {
+        const QByteArray jiraJson = R"({"issues":[{"key":"LNK-1","fields":{
+            "summary":"Main","status":{"name":"Blocked","statusCategory":{"key":"indeterminate"}},
+            "parent":{"key":"LNK-100","fields":{"summary":"Epic work","status":{"name":"In Progress"}}},
+            "subtasks":[{"key":"LNK-2","fields":{"summary":"Part one","status":{"name":"Done"}}}],
+            "issuelinks":[
+              {"type":{"name":"Blocks","inward":"is blocked by","outward":"blocks"},
+               "inwardIssue":{"key":"OPS-7","fields":{"summary":"Open the firewall","status":{"name":"To Do"}}}},
+              {"type":{"name":"Relates","inward":"relates to","outward":"relates to"},
+               "outwardIssue":{"key":"LNK-3","fields":{"summary":"Docs","status":{"name":"Open"}}}}
+            ]}}]})";
+        const QVector<RemoteIssueItem> jira = IssueTrackerService::parseJiraIssuesJson(jiraJson);
+        QCOMPARE(jira.size(), 1);
+        QVERIFY(jira.first().linksFetched);
+        QStringList got;
+        for (const QVariant& v : jira.first().links) {
+            const QVariantMap m = v.toMap();
+            got << QStringLiteral("%1|%2|%3|%4|%5").arg(m.value("kind").toString(), m.value("relation").toString(),
+                                                        m.value("key").toString(), m.value("summary").toString(), m.value("status").toString());
+        }
+        QCOMPARE(got, (QStringList{
+            QStringLiteral("parent||LNK-100|Epic work|In Progress"),
+            QStringLiteral("link|is blocked by|OPS-7|Open the firewall|To Do"),
+            QStringLiteral("link|relates to|LNK-3|Docs|Open"),
+            QStringLiteral("subtask||LNK-2|Part one|Done")}));
+
+        const QByteArray ytJson = R"([{"idReadable":"YT-9","summary":"Feature","customFields":[],"links":[
+            {"direction":"INWARD","linkType":{"name":"Depend","sourceToTarget":"is required for","targetToSource":"depends on"},
+             "issues":[{"idReadable":"YT-1","summary":"Base","resolved":null}]},
+            {"direction":"INWARD","linkType":{"name":"Subtask","sourceToTarget":"parent for","targetToSource":"subtask of"},
+             "issues":[{"idReadable":"YT-5","summary":"Epic","resolved":null}]},
+            {"direction":"OUTWARD","linkType":{"name":"Subtask","sourceToTarget":"parent for","targetToSource":"subtask of"},
+             "issues":[{"idReadable":"YT-10","summary":"Child","resolved":1700000000000}]},
+            {"direction":"BOTH","linkType":{"name":"Duplicate","sourceToTarget":"duplicates","targetToSource":"is duplicated by"},
+             "issues":[]}
+        ]}])";
+        const QVector<RemoteIssueItem> yt = IssueTrackerService::parseYouTrackIssuesJson(ytJson);
+        QCOMPARE(yt.size(), 1);
+        QVERIFY(yt.first().linksFetched);
+        got.clear();
+        for (const QVariant& v : yt.first().links) {
+            const QVariantMap m = v.toMap();
+            got << QStringLiteral("%1|%2|%3|%4").arg(m.value("kind").toString(), m.value("relation").toString(),
+                                                    m.value("key").toString(), m.value("status").toString());
+        }
+        QCOMPARE(got, (QStringList{QStringLiteral("link|depends on|YT-1|"), QStringLiteral("parent||YT-5|"),
+                                   QStringLiteral("subtask||YT-10|Resolved")}));
+
+        DatabaseManager& db = DatabaseManager::instance();
+        QVERIFY(db.initialize(m_testSandbox.filePath(QStringLiteral("issue_links.db"))));
+        TodoListEntry entry;
+        entry.id = QStringLiteral("links_jira");
+        entry.name = QStringLiteral("Links Jira");
+        entry.provider = QStringLiteral("Jira");
+        QVERIFY(db.saveList(entry, 0));
+        IssueTrackerService svc;
+        svc.processSyncedItems(entry, jira, QStringLiteral("Jira"), false, false, false);
+        const auto stored = [&]() { return db.loadTasks(entry.id, false).value(0).links(); };
+        QCOMPARE(stored().size(), 4);
+        QCOMPARE(stored().at(1).toMap().value("key").toString(), QStringLiteral("OPS-7"));
+
+        // A response without the field keeps the links; an empty list clears them.
+        RemoteIssueItem without = jira.first();
+        without.links.clear();
+        without.linksFetched = false;
+        svc.processSyncedItems(entry, {without}, QStringLiteral("Jira"), false, false, false);
+        QCOMPARE(stored().size(), 4);
+        const QByteArray noLinks = R"({"issues":[{"key":"LNK-1","fields":{"summary":"Main","status":{"name":"Blocked"},"issuelinks":[]}}]})";
+        svc.processSyncedItems(entry, IssueTrackerService::parseJiraIssuesJson(noLinks), QStringLiteral("Jira"), false, false, false);
+        QCOMPARE(stored().size(), 0);
+        db.close();
+
+        // The sync requests ask for the link fields.
+        QTcpServer server;
+        if (!server.listen(QHostAddress::LocalHost, 0)) QSKIP("Cannot bind to loopback port in restricted sandbox");
+        QStringList targets;
+        serveHttpFull(server, [&targets](const QByteArray&, const QByteArray& target, const QByteArray&, const QByteArray&) {
+            targets << QUrl::fromPercentEncoding(target);
+            return target.contains("/api/issues")
+                ? httpResponse("200 OK", "application/json", "[]")
+                : httpResponse("200 OK", "application/json", "{\"issues\":[],\"isLast\":true}");
+        });
+        QVERIFY(db.initialize(m_testSandbox.filePath(QStringLiteral("issue_links_http.db"))));
+        for (const QString& provider : {QStringLiteral("Jira"), QStringLiteral("YouTrack")}) {
+            TodoListEntry remote;
+            remote.id = QStringLiteral("links_http_") + provider;
+            remote.name = remote.id;
+            remote.provider = provider;
+            remote.jiraUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+            remote.apiToken = QStringLiteral("token");
+            QVERIFY(db.saveList(remote, 0));
+            svc.syncListIssues(remote);
+            QTRY_VERIFY_WITH_TIMEOUT(!svc.isSyncing(), 10000);
+        }
+        const QString all = targets.join(QLatin1Char('\n'));
+        QVERIFY2(all.contains(QStringLiteral("issuelinks,parent,subtasks")), qPrintable(all));
+        QVERIFY2(all.contains(QStringLiteral("links(direction,linkType(name,sourceToTarget,targetToSource),issues(idReadable,summary,resolved))")), qPrintable(all));
+        db.close();
+        server.close();
+    }
+
     // KB-161: a CalDAV REPORT answer is XML, and the iCalendar text inside <calendar-data> is XML-escaped.
     // Nextcloud (Sabre/DAV) writes every CR as "&#13;" and "&", "<", ">" as entities. Parsing the raw
     // bytes put "&#13;" into every UID (so each sync closed the stored task and created a new one) and

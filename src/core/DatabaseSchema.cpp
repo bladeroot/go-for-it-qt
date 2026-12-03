@@ -113,6 +113,7 @@ bool DatabaseSchema::createSchema(QSqlDatabase database) {
         // database (user_version 0..4) to the version-5 schema.
         {5, &DatabaseSchema::migrateLegacyDatabase},
         {6, &DatabaseSchema::createRemoteOutbox},
+        {7, &DatabaseSchema::addTaskLinksColumn},
     };
     static_assert(steps[std::size(steps) - 1].targetVersion == CurrentSchemaVersion,
                   "the last migration step must reach CurrentSchemaVersion");
@@ -177,6 +178,7 @@ bool DatabaseSchema::initializeFreshDatabase(QSqlDatabase database) {
             "  details TEXT NOT NULL DEFAULT '',"
             "  comments_json TEXT NOT NULL DEFAULT '',"
             "  is_viewed INTEGER NOT NULL DEFAULT 1,"
+            "  links_json TEXT NOT NULL DEFAULT '',"
             "  FOREIGN KEY (list_id) REFERENCES lists(id) ON DELETE CASCADE"
             ");"))) {
         return false;
@@ -371,6 +373,15 @@ bool DatabaseSchema::addWorklogClaimColumn(QSqlDatabase database) {
         if (q.value(1).toString() == QLatin1String("worklog_claimed_until")) return true;
     }
     return q.exec(QStringLiteral("ALTER TABLE activity_log ADD COLUMN worklog_claimed_until INTEGER NOT NULL DEFAULT 0;"));
+}
+
+bool DatabaseSchema::addTaskLinksColumn(QSqlDatabase database) {
+    QSqlQuery q(database);
+    if (!q.exec(QStringLiteral("PRAGMA table_info(tasks);"))) return false;
+    while (q.next()) {
+        if (q.value(1).toString() == QLatin1String("links_json")) return true;
+    }
+    return q.exec(QStringLiteral("ALTER TABLE tasks ADD COLUMN links_json TEXT NOT NULL DEFAULT '';"));
 }
 
 } // namespace gofi

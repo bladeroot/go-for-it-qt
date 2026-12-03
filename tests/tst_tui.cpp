@@ -155,6 +155,31 @@ private slots:
         QCOMPARE(ctrl.doneProxyModel()->rowCount(), 0);
     }
 
+    // The preview pane lists the selected task's related issues ("is blocked by ..."), before the description.
+    void testTuiPreviewShowsRelatedTasks() {
+        AppController ctrl(QString(), m_testSandbox.filePath(QStringLiteral("tui_links.db")));
+        const QString listId = ctrl.listManager()->addList(QStringLiteral("Links"));
+        TxtTask task = TxtTask::fromSimpleTxt(QStringLiteral("LNK-1 Main"), false, false);
+        task.setJiraKey(QStringLiteral("LNK-1"));
+        QVERIFY(DatabaseManager::instance().insertTask(listId, task, 0) > 0);
+        QVERIFY(DatabaseManager::instance().tasks().setRemoteIssueLinks(listId, QStringLiteral("LNK-1"), {
+            QVariantMap{{"kind", "link"}, {"relation", "is blocked by"}, {"key", "OPS-7"}, {"summary", "Firewall"}, {"status", "To Do"}},
+            QVariantMap{{"kind", "parent"}, {"relation", ""}, {"key", "LNK-100"}, {"summary", "Epic"}, {"status", ""}}}));
+        ctrl.selectListById(listId);
+        while (ctrl.todoProxyModel()->rowCount() > 1) QVERIFY(ctrl.removeTask(AppController::TodoView, 1));
+        QCOMPARE(ctrl.todoProxyModel()->data(ctrl.todoProxyModel()->index(0, 0), TaskStoreModel::JiraKeyRole).toString(),
+                 QStringLiteral("LNK-1"));
+
+        TuiTaskListView view(&ctrl);
+        view.setShowPreview(true);
+        QString screen = view.renderTaskList(40, 120);
+        static const QRegularExpression ansiRe(QStringLiteral("\x1b\\[[0-9;?]*[ -/]*[@-~]"));
+        screen.remove(ansiRe);
+        QVERIFY2(screen.contains(QCoreApplication::translate("TuiApp", "  ── Related (%1) ──").arg(2)), qPrintable(screen));
+        QVERIFY2(screen.contains(QStringLiteral("is blocked by OPS-7 Firewall [To Do]")), qPrintable(screen));
+        QVERIFY2(screen.contains(QCoreApplication::translate("TuiApp", "Parent") + QStringLiteral(" LNK-100 Epic")), qPrintable(screen));
+    }
+
     // Waiting (review, waiting for a reply) and On Hold (blocked, paused) are tabs 4 and 5. The status picker
     // sets "waiting" with 7/w and "blocked" with 8/b; actions in those tabs reach the task shown there; the
     // tab row falls back to short names on an 80-column terminal instead of cutting off the last tabs.

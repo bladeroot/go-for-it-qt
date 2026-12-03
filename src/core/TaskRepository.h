@@ -31,6 +31,8 @@ public:
     bool updateTaskFields(const TxtTask& task, unsigned fields);
     // Appends a comment to the comments stored in the database; returns the new list, or nothing on error.
     std::optional<QVariantList> appendTaskComment(qint64 taskId, const QVariantMap& comment);
+    // Replaces the related issues of a tracker task (see TxtTask::links).
+    bool setRemoteIssueLinks(const QString& listId, const QString& issueKey, const QVariantList& links);
     bool markTaskViewed(qint64 taskId, bool viewed = true);
     bool updateTaskDoneAndOrder(const TxtTask& task, int sortOrder);
     bool moveTaskDoneAndReorder(const TxtTask& task, int newOrder, const QMap<QString, QVector<TxtTask>>& remainingPerList, bool remainingDone);

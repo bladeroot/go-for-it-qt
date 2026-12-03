@@ -459,6 +459,38 @@ private slots:
     // Main window: double-clicking a task row or pressing Enter/Return must open the task details
     // dialog (description & comments) both in the task list view and in the timer view, rather than
     // entering inline title editing or requiring the small row icon button.
+    // The details dialog has a "Related" tab listing the task's related issues.
+    void testTaskDetailsDialogListsRelatedTasks() {
+        const QString dbPath = m_testSandbox.filePath(QStringLiteral("qml_links.db"));
+        QFile::remove(dbPath);
+        AppController controller(QString(), dbPath);
+        const QString listId = controller.listManager()->addList(QStringLiteral("Links"));
+        TxtTask task = TxtTask::fromSimpleTxt(QStringLiteral("LNK-1 Main"), false, false);
+        task.setJiraKey(QStringLiteral("LNK-1"));
+        const qint64 id = DatabaseManager::instance().insertTask(listId, task, 0);
+        QVERIFY(id > 0);
+        QVERIFY(DatabaseManager::instance().tasks().setRemoteIssueLinks(listId, QStringLiteral("LNK-1"), {
+            QVariantMap{{"kind", "link"}, {"relation", "is blocked by"}, {"key", "OPS-7"}, {"summary", "Firewall"}, {"status", "To Do"}},
+            QVariantMap{{"kind", "subtask"}, {"relation", ""}, {"key", "LNK-2"}, {"summary", "Part"}, {"status", "Done"}}}));
+
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty(QStringLiteral("app"), &controller);
+        const QString qmlFile = QCoreApplication::applicationDirPath() + QStringLiteral("/GoForIt/qml/dialogs/TaskDetailsDialog.qml");
+        QQmlComponent comp(&engine, QUrl::fromLocalFile(qmlFile));
+        std::unique_ptr<QObject> dialog(comp.create());
+        QVERIFY2(dialog, qPrintable(comp.errorString()));
+        dialog->setProperty("taskId", QVariant::fromValue(id));
+        QCOMPARE(dialog->property("taskLinks").toList().size(), 2);
+        QObject* tab = dialog->findChild<QObject*>(QStringLiteral("linksTabButton"));
+        QVERIFY(tab);
+        QVERIFY2(tab->property("text").toString().contains(QStringLiteral("2")), qPrintable(tab->property("text").toString()));
+        QObject* view = dialog->findChild<QObject*>(QStringLiteral("taskLinksView"));
+        QVERIFY(view);
+        QCOMPARE(view->property("count").toInt(), 2);
+        dialog.reset();
+        DatabaseManager::instance().close();
+    }
+
     // The main window has the tabs To-Do | Timer | Waiting | On Hold | Done | Reports. Waiting and On Hold
     // list the open tasks of their statuses (and the To-Do list no longer does), and opening a task there
     // shows that task, not the one at the same row of the To-Do list.

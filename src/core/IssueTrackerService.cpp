@@ -371,7 +371,7 @@ void IssueTrackerService::processSyncedItems(const TodoListEntry& entry,
             item.durationSeconds, item.details, item.comments, &isNew, &oldStatus,
             item.detailsFetched, item.commentsFetched
         );
-        if (!ok) {
+        if (!ok || (item.linksFetched && !db.tasks().setRemoteIssueLinks(entry.id, item.key, item.links))) {
             hasDbError = true;
             break;
         }

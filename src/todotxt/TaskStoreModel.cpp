@@ -57,6 +57,8 @@ QVariant TaskStoreModel::data(const QModelIndex& index, int role) const {
         return t.details();
     case CommentsRole:
         return t.comments();
+    case LinksRole:
+        return t.links();
     case IsViewedRole:
         return t.isViewed();
     case ListIdRole:
@@ -233,6 +235,7 @@ QHash<int, QByteArray> TaskStoreModel::roleNames() const {
         {JiraKeyRole, "jiraKey"},
         {DetailsRole, "details"},
         {CommentsRole, "comments"},
+        {LinksRole, "links"},
         {IsViewedRole, "isViewed"},
         {ListIdRole, "listId"},
         {ListNameRole, "listName"},
@@ -279,7 +282,8 @@ static bool sameTaskContent(const TxtTask& a, const TxtTask& b) {
     return a.id() == b.id() && a.description() == b.description() && a.status() == b.status()
         && a.isDone() == b.isDone() && a.priority() == b.priority() && a.timerValue() == b.timerValue()
         && a.duration() == b.duration() && a.details() == b.details() && a.comments() == b.comments()
-        && a.isViewed() == b.isViewed() && a.jiraKey() == b.jiraKey() && a.listName() == b.listName();
+        && a.isViewed() == b.isViewed() && a.jiraKey() == b.jiraKey() && a.listName() == b.listName()
+        && a.links() == b.links();
 }
 
 bool TaskStoreModel::mergeTasks(QVector<TxtTask> tasks) {

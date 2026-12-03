@@ -34,6 +34,10 @@ struct RemoteIssueItem {
     // removed on the tracker (and is cleared locally), not that it was not fetched.
     bool detailsFetched = false;
     bool commentsFetched = false;
+    // Related issues (TxtTask::links); stored only when linksFetched, so trackers that do not report
+    // links keep whatever is stored.
+    QVariantList links;
+    bool linksFetched = false;
 };
 
 class IssueTrackerService : public QObject {

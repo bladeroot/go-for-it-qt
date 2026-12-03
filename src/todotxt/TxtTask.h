@@ -85,6 +85,11 @@ public:
     [[nodiscard]] const QVariantList& comments() const noexcept { return m_comments; }
     void setComments(const QVariantList& comments) { m_comments = comments; }
 
+    // Related issues reported by the tracker: maps with "kind" (link, parent, subtask), "relation" (the
+    // tracker's wording, e.g. "is blocked by"), "key", "summary" and "status".
+    [[nodiscard]] const QVariantList& links() const noexcept { return m_links; }
+    void setLinks(const QVariantList& links) { m_links = links; }
+
     [[nodiscard]] bool isValid() const noexcept { return !m_description.isEmpty(); }
 
     [[nodiscard]] const QString& description() const noexcept { return m_description; }
@@ -158,6 +163,7 @@ private:
     QString m_status = QStringLiteral("todo");
     QString m_details;
     QVariantList m_comments;
+    QVariantList m_links;
     QVector<TxtPart> m_parts;
     QDate m_creationDate;
     QDate m_completionDate;

@@ -29,7 +29,7 @@ QVector<TxtTask> TaskRepository::loadTasks(const QStringList& listIds, bool done
     QString sql = QStringLiteral(
         "SELECT t.id, t.description, t.done, t.status, t.priority, t.creation_date, t.completion_date, "
         "t.duration_seconds, t.timer_seconds, t.jira_key, t.jira_synced_seconds, t.details, t.comments_json, t.is_viewed, "
-        "t.list_id, COALESCE(l.name, ''), COALESCE(l.provider, 'SQLite') "
+        "t.list_id, COALESCE(l.name, ''), COALESCE(l.provider, 'SQLite'), t.links_json "
         "FROM tasks t LEFT JOIN lists l ON t.list_id = l.id "
         "WHERE t.done = :done "
     );
@@ -73,10 +73,12 @@ QVector<TxtTask> TaskRepository::loadTasks(const QStringList& listIds, bool done
         const QString lName = q.value(15).toString();
         const QString lProvider = q.value(16).toString();
 
-        result.append(TxtTask::fromDatabase(
+        TxtTask task = TxtTask::fromDatabase(
             id, desc, isDone, status, prio, cDate, compDate, duration, timerVal,
             jiraKey, jiraSynced, details, comments, isViewed, lId, lName, lProvider
-        ));
+        );
+        task.setLinks(deserializeCommentsList(q.value(17).toString()));
+        result.append(std::move(task));
     }
     return result;
 }
@@ -90,7 +92,7 @@ std::optional<TxtTask> TaskRepository::loadTask(qint64 taskId, bool* queryError)
     q.prepare(QStringLiteral(
         "SELECT t.id, t.description, t.done, t.status, t.priority, t.creation_date, t.completion_date, "
         "t.duration_seconds, t.timer_seconds, t.jira_key, t.jira_synced_seconds, t.details, t.comments_json, t.is_viewed, "
-        "t.list_id, COALESCE(l.name, ''), COALESCE(l.provider, 'SQLite') "
+        "t.list_id, COALESCE(l.name, ''), COALESCE(l.provider, 'SQLite'), t.links_json "
         "FROM tasks t LEFT JOIN lists l ON t.list_id = l.id "
         "WHERE t.id = :id"
     ));
@@ -122,10 +124,12 @@ std::optional<TxtTask> TaskRepository::loadTask(qint64 taskId, bool* queryError)
     const QString lName = q.value(15).toString();
     const QString lProvider = q.value(16).toString();
 
-    return TxtTask::fromDatabase(
+    TxtTask task = TxtTask::fromDatabase(
         id, desc, isDone, status, prio, cDate, compDate, duration, timerVal,
         jiraKey, jiraSynced, details, comments, isViewed, lId, lName, lProvider
     );
+    task.setLinks(deserializeCommentsList(q.value(17).toString()));
+    return task;
 }
 
 QVector<TxtTask> TaskRepository::loadTasks(const QString& listId, bool done) const {
@@ -548,6 +552,15 @@ bool TaskRepository::replaceListTasksOrders(const QString& listId, bool done, co
         }
     }
     return database.commit();
+}
+
+bool TaskRepository::setRemoteIssueLinks(const QString& listId, const QString& issueKey, const QVariantList& links) {
+    QSqlQuery q(db());
+    q.prepare(QStringLiteral("UPDATE tasks SET links_json = :links WHERE list_id = :list_id AND jira_key = :jira_key"));
+    q.bindValue(QStringLiteral(":links"), nonNullString(serializeCommentsList(links)));
+    q.bindValue(QStringLiteral(":list_id"), listId);
+    q.bindValue(QStringLiteral(":jira_key"), issueKey);
+    return q.exec();
 }
 
 bool TaskRepository::renameRemoteIssueKey(const QString& listId, const QString& oldKey, const QString& newKey) {

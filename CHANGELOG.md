@@ -11,9 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Two new tabs between the timer and Done: **Waiting** (tasks in review and the new status "Waiting for Reply") and **On Hold** (the new status "Blocked" and "Paused"). Such tasks leave the To-Do list; each tab has its own status filter, the timer can still run on them, and the tab labels show how many tasks they hold. Tracker statuses such as "Waiting for Info", "Feedback" or "Pending" map to Waiting for Reply, "Blocked" or "On Hold" to Blocked. When the six tab names do not fit the window, the tab bar shows icons.
+- Related tasks from Jira (issue links such as "blocks" / "is blocked by", the parent and the sub-tasks) and YouTrack: a "Related" tab in the task details with links to the tracker, marking issues that are tasks of the same list; the TUI preview shows them above the description.
 - TUI: tabs 4 Waiting and 5 On Hold (Done and Canceled move to 6 and 7, tab 1 shows the active tasks); the status picker sets Waiting for Reply with 7 or w and Blocked with 8 or b; on an 80-column terminal the tab row uses short names.
 
 ### Changed
+- The database is upgraded to schema version 7 on the first start (a column for related tasks).
 - "On Hold" tracker statuses now map to Blocked instead of Paused, and "Waiting for review" to In Review. Lists with an explicit status mapping keep it.
 
 ---

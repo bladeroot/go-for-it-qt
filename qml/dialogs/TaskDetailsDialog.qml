@@ -21,9 +21,15 @@ Dialog {
     property string taskDueDate: ""
     property string taskDetails: ""
     property var taskComments: []
+    property var taskLinks: []
     property bool editMode: false
     property string loadedFilePath: ""
     property string taskWebUrl: ""
+
+    function refreshLinks() {
+        taskLinks = (typeof app !== "undefined" && app && app.getTaskLinksById && taskId > 0) ? app.getTaskLinksById(taskId) : []
+    }
+    onTaskIdChanged: refreshLinks()
 
     function openForTask(viewIdx, rowIdx, titleStr, statusStr, detailsStr, commentsList, webUrl, prioStr, dueStr) {
         taskView = viewIdx
@@ -40,6 +46,7 @@ Dialog {
         loadedFilePath = ""
         editMode = (taskDetails.trim() === "")
         detailsTabBar.currentIndex = 0
+        refreshLinks()
         prioCombo.syncPrio()
         open()
     }
@@ -126,6 +133,10 @@ Dialog {
                 Layout.fillWidth: true
                 TabButton { text: qsTr("Markdown Description") }
                 TabButton { text: qsTr("Comments (%1)").arg(detailsDialog.taskComments ? detailsDialog.taskComments.length : 0) }
+                TabButton {
+                    objectName: "linksTabButton"
+                    text: qsTr("Related (%1)").arg(detailsDialog.taskLinks ? detailsDialog.taskLinks.length : 0)
+                }
             }
 
             Button {
@@ -289,6 +300,59 @@ Dialog {
                             detailsDialog.taskComments = updated
                             newCommentArea.text = ""
                         }
+                    }
+                }
+            }
+
+            // Tab 3: Related issues reported by the tracker (links, parent, sub-tasks)
+            ListView {
+                id: linksListView
+                objectName: "taskLinksView"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 4
+                model: detailsDialog.taskLinks
+
+                Label {
+                    anchors.centerIn: parent
+                    visible: linksListView.count === 0
+                    text: qsTr("No related tasks.")
+                    opacity: 0.6
+                }
+
+                delegate: RowLayout {
+                    required property var modelData
+                    width: linksListView.width
+                    spacing: 8
+                    Label {
+                        text: modelData.label
+                        font.bold: true
+                        Layout.preferredWidth: 140
+                        elide: Text.ElideRight
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        textFormat: Text.StyledText
+                        elide: Text.ElideRight
+                        font.strikeout: modelData.closedInList === true
+                        text: (modelData.url !== ""
+                                ? "<a href=\"" + modelData.url + "\">" + modelData.key + "</a>"
+                                : modelData.key)
+                            + " " + String(modelData.summary || "").replace(/&/g, "&amp;").replace(/</g, "&lt;")
+                        onLinkActivated: function(link) { app.openUrlExternally(link) }
+                    }
+                    Label {
+                        visible: (modelData.status || "") !== ""
+                        text: modelData.status || ""
+                        opacity: 0.7
+                        font.pixelSize: 11
+                    }
+                    Label {
+                        visible: modelData.inList === true
+                        text: qsTr("in this list")
+                        opacity: 0.7
+                        font.pixelSize: 11
                     }
                 }
             }

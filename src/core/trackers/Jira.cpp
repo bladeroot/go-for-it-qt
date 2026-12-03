@@ -343,10 +343,43 @@ QVector<RemoteIssueItem> IssueTrackerService::parseJiraIssuesJson(const QByteArr
             }
         }
 
+        // Related issues: links ("blocks", "is blocked by", "relates to"...), the parent and the sub-tasks.
+        QVariantList links;
+        const auto linkOf = [](const QString& kind, const QString& relation, const QJsonObject& issue) {
+            const QJsonObject f = issue.value(QStringLiteral("fields")).toObject();
+            return QVariantMap{
+                {QStringLiteral("kind"), kind},
+                {QStringLiteral("relation"), relation},
+                {QStringLiteral("key"), issue.value(QStringLiteral("key")).toString()},
+                {QStringLiteral("summary"), f.value(QStringLiteral("summary")).toString()},
+                {QStringLiteral("status"), f.value(QStringLiteral("status")).toObject().value(QStringLiteral("name")).toString()},
+            };
+        };
+        const QJsonObject parentObj = fields.value(QStringLiteral("parent")).toObject();
+        if (!parentObj.value(QStringLiteral("key")).toString().isEmpty()) {
+            links.append(linkOf(QStringLiteral("parent"), QString(), parentObj));
+        }
+        for (const QJsonValue& lv : fields.value(QStringLiteral("issuelinks")).toArray()) {
+            const QJsonObject link = lv.toObject();
+            const QJsonObject type = link.value(QStringLiteral("type")).toObject();
+            if (link.contains(QStringLiteral("outwardIssue"))) {
+                links.append(linkOf(QStringLiteral("link"), type.value(QStringLiteral("outward")).toString(),
+                                    link.value(QStringLiteral("outwardIssue")).toObject()));
+            } else if (link.contains(QStringLiteral("inwardIssue"))) {
+                links.append(linkOf(QStringLiteral("link"), type.value(QStringLiteral("inward")).toString(),
+                                    link.value(QStringLiteral("inwardIssue")).toObject()));
+            }
+        }
+        for (const QJsonValue& sv : fields.value(QStringLiteral("subtasks")).toArray()) {
+            links.append(linkOf(QStringLiteral("subtask"), QString(), sv.toObject()));
+        }
+
         RemoteIssueItem item;
         item.key = key;
         item.description = desc;
         item.details = fullDetails;
+        item.links = links;
+        item.linksFetched = fields.contains(QStringLiteral("issuelinks"));
         item.detailsFetched = true;
         item.commentsFetched = true;
         item.comments = parsedComments;
@@ -508,7 +541,7 @@ void IssueTrackerService::fetchJiraPage(const TodoListEntry& entry,
     QUrlQuery query;
     query.addQueryItem(QStringLiteral("jql"), jql);
     query.addQueryItem(QStringLiteral("maxResults"), QStringLiteral("100"));
-    query.addQueryItem(QStringLiteral("fields"), QStringLiteral("summary,description,comment,priority,status,project,timetracking"));
+    query.addQueryItem(QStringLiteral("fields"), QStringLiteral("summary,description,comment,priority,status,project,timetracking,issuelinks,parent,subtasks"));
     if (!state->nextPageToken.isEmpty()) {
         query.addQueryItem(QStringLiteral("nextPageToken"), state->nextPageToken);
     } else if (state->startAt > 0) {

@@ -1408,6 +1408,33 @@ QUrl AppController::getTaskBrowserUrl(const QString& listId, const QString& jira
     return IssueTrackerService::buildIssueBrowserUrl(listEntry, jiraKey, description);
 }
 
+QVariantList AppController::getTaskLinksById(qint64 taskId) const {
+    DatabaseManager& db = DatabaseManager::instance();
+    const std::optional<TxtTask> task = db.loadTask(taskId);
+    if (!task || task->links().isEmpty()) return {};
+    // Which related issues are tasks of the same list, and whether they are closed there.
+    QHash<QString, bool> localClosed;
+    for (const bool done : {false, true}) {
+        for (const TxtTask& t : db.loadTasks(task->listId(), done)) {
+            if (!t.jiraKey().isEmpty()) localClosed.insert(t.jiraKey(), done);
+        }
+    }
+    QVariantList result;
+    for (const QVariant& v : task->links()) {
+        QVariantMap link = v.toMap();
+        const QString key = link.value(QStringLiteral("key")).toString();
+        link.insert(QStringLiteral("url"), getTaskBrowserUrl(task->listId(), key, QString()).toString());
+        link.insert(QStringLiteral("inList"), localClosed.contains(key));
+        link.insert(QStringLiteral("closedInList"), localClosed.value(key, false));
+        const QString kind = link.value(QStringLiteral("kind")).toString();
+        link.insert(QStringLiteral("label"), kind == QLatin1String("parent") ? tr("Parent")
+                                             : kind == QLatin1String("subtask") ? tr("Sub-task")
+                                             : link.value(QStringLiteral("relation")).toString());
+        result.append(link);
+    }
+    return result;
+}
+
 QUrl AppController::taskBrowserUrl(int view, int proxyRow) const {
     const TaskFilterProxyModel* proxy = &proxyFor(view);
     if (proxyRow < 0 || proxyRow >= proxy->rowCount()) return QUrl();

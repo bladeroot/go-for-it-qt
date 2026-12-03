@@ -812,13 +812,13 @@ private slots:
                 " jira_synced_seconds INTEGER NOT NULL DEFAULT 0);")));
             QVERIFY(q.exec(QStringLiteral("INSERT INTO lists (id, name) VALUES ('l1', 'Old list');")));
             QVERIFY(q.exec(QStringLiteral("INSERT INTO tasks (list_id, description, done) VALUES ('l1', 'Finished', 1);")));
-            QVERIFY(DatabaseSchema::setUserVersion(db, DatabaseSchema::CurrentSchemaVersion - 2));
+            QVERIFY(DatabaseSchema::setUserVersion(db, 4));  // versions 1..4 had no steps of their own
 
             QVERIFY(DatabaseSchema::createSchema(db));
             QCOMPARE(DatabaseSchema::userVersion(db), DatabaseSchema::CurrentSchemaVersion);
             QVERIFY2(q.exec(QStringLiteral("SELECT api_token, onboarding_completed, sync_status_to_remote FROM lists;")),
                      qPrintable(q.lastError().text()));
-            QVERIFY2(q.exec(QStringLiteral("SELECT status, details, comments_json, is_viewed FROM tasks WHERE done = 1;")),
+            QVERIFY2(q.exec(QStringLiteral("SELECT status, details, comments_json, is_viewed, links_json FROM tasks WHERE done = 1;")),
                      qPrintable(q.lastError().text()));
             QVERIFY(q.next());
             QCOMPARE(q.value(0).toString(), QStringLiteral("done"));
@@ -3532,6 +3532,53 @@ private slots:
     // Changes committed by another process (PRAGMA data_version) are picked up now: changed tasks are updated
     // in place (no model reset, so scrolling, editing and the active task stay), new or removed tasks reload
     // the list, and the lists are reloaded only when they changed themselves.
+    // The details dialog gets a task's related issues with a browser URL, a translated label for parent and
+    // sub-task, and whether the related issue is a task of the same list (and closed there).
+    void testTaskLinksCarryUrlsAndLocalState() {
+        const QString dbPath = m_testSandbox.filePath(QStringLiteral("task_links.db"));
+        QFile::remove(dbPath);
+        AppController ctrl(QString(), dbPath);
+        QVariantMap cfg = ctrl.listManager()->getListConfig(QString());
+        cfg[QStringLiteral("name")] = QStringLiteral("Links");
+        cfg[QStringLiteral("provider")] = QStringLiteral("Jira");
+        cfg[QStringLiteral("jiraUrl")] = QStringLiteral("https://jira.example.invalid");
+        const QString listId = ctrl.listManager()->saveListConfig(cfg);
+        QVERIFY(!listId.isEmpty());
+        const TodoListEntry entry = ctrl.listManager()->entry(ctrl.listManager()->indexOfId(listId));
+
+        RemoteIssueItem main;
+        main.key = QStringLiteral("LNK-1");
+        main.description = QStringLiteral("LNK-1 Main");
+        main.remoteStatus = QStringLiteral("Blocked");
+        main.linksFetched = true;
+        main.links = {
+            QVariantMap{{"kind", "parent"}, {"relation", ""}, {"key", "LNK-100"}, {"summary", "Epic"}, {"status", "In Progress"}},
+            QVariantMap{{"kind", "link"}, {"relation", "is blocked by"}, {"key", "LNK-2"}, {"summary", "Dependency"}, {"status", "Done"}},
+        };
+        RemoteIssueItem dependency;
+        dependency.key = QStringLiteral("LNK-2");
+        dependency.description = QStringLiteral("LNK-2 Dependency");
+        dependency.remoteStatus = QStringLiteral("Done");
+        ctrl.issueTracker()->processSyncedItems(entry, {main, dependency}, QStringLiteral("Jira"), false, false, false);
+
+        qint64 mainId = -1;
+        for (const TxtTask& t : DatabaseManager::instance().loadTasks(listId, false)) {
+            if (t.jiraKey() == QStringLiteral("LNK-1")) mainId = t.id();
+        }
+        QVERIFY(mainId > 0);
+        const QVariantList links = ctrl.getTaskLinksById(mainId);
+        QCOMPARE(links.size(), 2);
+        const QVariantMap parent = links.at(0).toMap();
+        QCOMPARE(parent.value("label").toString(), QCoreApplication::translate("gofi::AppController", "Parent"));
+        QCOMPARE(parent.value("url").toString(), QStringLiteral("https://jira.example.invalid/browse/LNK-100"));
+        QCOMPARE(parent.value("inList").toBool(), false);
+        const QVariantMap blocker = links.at(1).toMap();
+        QCOMPARE(blocker.value("label").toString(), QStringLiteral("is blocked by"));
+        QCOMPARE(blocker.value("inList").toBool(), true);
+        QCOMPARE(blocker.value("closedInList").toBool(), true);
+        QVERIFY(ctrl.getTaskLinksById(-1).isEmpty());
+    }
+
     // Open tasks are split over three views by status: To-Do (todo, in_progress), Waiting (review, waiting)
     // and On Hold (blocked, paused). Tasks are addressed by (view, proxy row), so every action must reach
     // the task shown in that view, and a task changed to a status of another view moves there.

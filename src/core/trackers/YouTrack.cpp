@@ -85,10 +85,39 @@ QVector<RemoteIssueItem> IssueTrackerService::parseYouTrackIssuesJson(const QByt
             }
         }
 
+        // Related issues. YouTrack lists every link type, also empty ones; "Subtask" links mark the parent
+        // (INWARD: this issue is a subtask of) and the sub-tasks (OUTWARD).
+        QVariantList links;
+        for (const QJsonValue& lv : issueObj.value(QStringLiteral("links")).toArray()) {
+            const QJsonObject link = lv.toObject();
+            const QJsonObject type = link.value(QStringLiteral("linkType")).toObject();
+            const QString direction = link.value(QStringLiteral("direction")).toString();
+            const bool inward = direction == QLatin1String("INWARD");
+            const bool subtaskType = type.value(QStringLiteral("name")).toString().compare(QLatin1String("Subtask"), Qt::CaseInsensitive) == 0;
+            const QString kind = subtaskType ? (inward ? QStringLiteral("parent") : QStringLiteral("subtask")) : QStringLiteral("link");
+            const QString relation = subtaskType ? QString()
+                : type.value(inward ? QStringLiteral("targetToSource") : QStringLiteral("sourceToTarget")).toString();
+            for (const QJsonValue& iv : link.value(QStringLiteral("issues")).toArray()) {
+                const QJsonObject other = iv.toObject();
+                const QString otherKey = other.value(QStringLiteral("idReadable")).toString();
+                if (otherKey.isEmpty()) continue;
+                links.append(QVariantMap{
+                    {QStringLiteral("kind"), kind},
+                    {QStringLiteral("relation"), relation.isEmpty() && !subtaskType ? type.value(QStringLiteral("name")).toString() : relation},
+                    {QStringLiteral("key"), otherKey},
+                    {QStringLiteral("summary"), other.value(QStringLiteral("summary")).toString()},
+                    {QStringLiteral("status"), other.value(QStringLiteral("resolved")).isNull() || other.value(QStringLiteral("resolved")).isUndefined()
+                                                   ? QString() : QStringLiteral("Resolved")},
+                });
+            }
+        }
+
         RemoteIssueItem item;
         item.key = key;
         item.description = desc;
         item.details = fullDetails;
+        item.links = links;
+        item.linksFetched = issueObj.contains(QStringLiteral("links"));
         item.detailsFetched = true;
         item.commentsFetched = true;
         item.comments = parsedComments;
@@ -184,7 +213,8 @@ void IssueTrackerService::fetchYouTrackPage(const TodoListEntry& entry,
     }
     query.addQueryItem(
         QStringLiteral("fields"),
-        QStringLiteral("idReadable,summary,description,project(shortName),customFields(name,value(name,isResolved,minutes)),comments(author(fullName,login),created,text)")
+        QStringLiteral("idReadable,summary,description,project(shortName),customFields(name,value(name,isResolved,minutes)),comments(author(fullName,login),created,text),"
+                       "links(direction,linkType(name,sourceToTarget,targetToSource),issues(idReadable,summary,resolved))")
     );
     url.setQuery(query);
 

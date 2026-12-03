@@ -158,6 +158,9 @@ public:
     Q_INVOKABLE QString backupImportedMessage() const;
     Q_INVOKABLE QString readMarkdownFile(const QString& filePath) const;
     Q_INVOKABLE QUrl getTaskBrowserUrl(const QString& listId, const QString& jiraKey, const QString& description) const;
+    // Related issues of a task (TxtTask::links) with "url", "label" (translated for parent / sub-task),
+    // "inList" and "closedInList" (whether the issue is a task of the same list, and closed there).
+    Q_INVOKABLE QVariantList getTaskLinksById(qint64 taskId) const;
     Q_INVOKABLE QUrl taskBrowserUrl(int view, int proxyRow) const;
     Q_INVOKABLE void openTaskInBrowser(int view, int proxyRow);
     Q_INVOKABLE void openUrlExternally(const QUrl& url);

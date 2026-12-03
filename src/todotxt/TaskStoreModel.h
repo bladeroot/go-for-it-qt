@@ -33,6 +33,7 @@ public:
         JiraKeyRole,
         DetailsRole,
         CommentsRole,
+        LinksRole,
         IsViewedRole,
         ListIdRole,
         ListNameRole,

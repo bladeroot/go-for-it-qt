@@ -744,6 +744,24 @@ QString TuiTaskListView::renderTaskList(int bodyRows, int cols) {
                 previewLines.append(FG_CYAN + tr("  🌐 Browser: %1 (press 'w' or 'gx' to open)").arg(taskUrl.toString()) + ESC_RESET);
             }
 
+            // Related issues first: "is blocked by" is what an On Hold task is waiting for.
+            const QVariantList links = proxy->data(idx, TaskStoreModel::LinksRole).toList();
+            if (!links.isEmpty()) {
+                previewLines.append(FG_YELLOW + ESC_BOLD + tr("  ── Related (%1) ──").arg(links.size()) + ESC_RESET);
+                for (const QVariant& lv : links) {
+                    const QVariantMap link = lv.toMap();
+                    const QString kind = link.value(QStringLiteral("kind")).toString();
+                    const QString label = kind == QLatin1String("parent") ? tr("Parent")
+                        : kind == QLatin1String("subtask") ? tr("Sub-task")
+                        : link.value(QStringLiteral("relation")).toString();
+                    const QString linkStatus = link.value(QStringLiteral("status")).toString();
+                    previewLines.append(QStringLiteral("  ") + FG_PURPLE + sanitizeTerminalText(label) + ESC_RESET + QStringLiteral(" ")
+                        + FG_CYAN + sanitizeTerminalText(link.value(QStringLiteral("key")).toString()) + ESC_RESET + QStringLiteral(" ")
+                        + sanitizeTerminalText(link.value(QStringLiteral("summary")).toString())
+                        + (linkStatus.isEmpty() ? QString() : FG_GRAY + QStringLiteral(" [%1]").arg(sanitizeTerminalText(linkStatus)) + ESC_RESET));
+                }
+            }
+
             if (!details.isEmpty()) {
                 previewLines.append(TuiMarkdownView::renderMarkdownToAnsi(details, cols));
             } else {

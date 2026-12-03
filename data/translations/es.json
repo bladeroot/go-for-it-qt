@@ -675,5 +675,11 @@
   "  s                                 Open Status Picker (1:To-Do, 2:In Progress, 3:Paused, 4:Done, 5:Canceled, 6:In Review, 7:Waiting for Reply, 8:Blocked)": "  s                                 Abrir selector de estado (1:Por hacer, 2:En progreso, 3:En pausa, 4:Hecho, 5:Cancelado, 6:En revisión, 7:Esperando respuesta, 8:Bloqueado)",
   "Status: 1/t To-Do  2/i In Progress  6/r In Review  7/w Waiting  8/b Blocked  3/p Paused  4/d Done  5/c Canceled  Esc": "Estado: 1/t Por hacer  2/i En progreso  6/r En revisión  7/w Esperando  8/b Bloqueado  3/p En pausa  4/d Hecho  5/c Cancelado  Esc",
   " 2:ToDo ": " 2:Por hacer ",
-  " 2:ToDo (%1) ": " 2:Por hacer (%1) "
+  " 2:ToDo (%1) ": " 2:Por hacer (%1) ",
+  "Related (%1)": "Relacionadas (%1)",
+  "  ── Related (%1) ──": "  ── Relacionadas (%1) ──",
+  "Parent": "Principal",
+  "Sub-task": "Subtarea",
+  "No related tasks.": "No hay tareas relacionadas.",
+  "in this list": "en esta lista"
 }
