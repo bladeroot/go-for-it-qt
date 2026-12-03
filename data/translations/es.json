@@ -684,5 +684,6 @@
   "Merge request": "Merge request",
   "Pull request": "Pull request",
   "Mentions": "Menciona",
-  "Task": "Tarea"
+  "Task": "Tarea",
+  "Jira offers no transition for %1 to this status; the status is kept locally.": "Jira no ofrece ninguna transición a este estado para %1; el estado se mantiene localmente."
 }

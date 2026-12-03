@@ -442,6 +442,7 @@ void IssueTrackerService::updateRedmineDescription(const TodoListEntry& listEntr
 void IssueTrackerService::updateRedmineStatusRemote(const TodoListEntry& listEntry,
                                                     const QString& issueKey,
                                                     bool done,
+                                                    const QString& localStatus,
                                                     const QString& baseUrl,
                                                     const std::function<void(QNetworkReply*)>& handleReply) {
     QString numStr;
@@ -455,7 +456,10 @@ void IssueTrackerService::updateRedmineStatusRemote(const TodoListEntry& listEnt
     QNetworkRequest req(url);
     applyAuthHeader(req, listEntry);
 
-    const int statusId = resolveRedmineStatusId(listEntry.statusMapping, done);
+    const bool openStatus = !done && !localStatus.isEmpty() && localStatus != QLatin1String("todo");
+    const int statusId = openStatus ? resolveRedmineOpenStatusId(listEntry.statusMapping, localStatus)
+                                    : resolveRedmineStatusId(listEntry.statusMapping, done);
+    if (statusId <= 0) return;  // canSendStatus() rules this out
 
     QJsonObject payload{
         {QStringLiteral("issue"), QJsonObject{{QStringLiteral("status_id"), statusId}}}
@@ -538,12 +542,12 @@ void RedmineProvider::updateDescription(const TodoListEntry& entry,
 void RedmineProvider::updateStatusRemote(const TodoListEntry& entry,
                                          const QString& issueKey,
                                          bool done,
-                                         const QString&,
+                                         const QString& localStatus,
                                          bool,
                                          const QString& baseUrl,
                                          const StatusReplyHandler& handleReply,
                                          const StatusErrorHandler&) {
-    service()->updateRedmineStatusRemote(entry, issueKey, done, baseUrl, handleReply);
+    service()->updateRedmineStatusRemote(entry, issueKey, done, localStatus, baseUrl, handleReply);
 }
 
 void RedmineProvider::postComment(const TodoListEntry& entry,

@@ -138,6 +138,7 @@ bool DatabaseSchema::createSchema(QSqlDatabase database) {
         {6, &DatabaseSchema::createRemoteOutbox},
         {7, &DatabaseSchema::addTaskLinksColumn},
         {8, &DatabaseSchema::renameTrackerColumns},
+        {9, &DatabaseSchema::addRemoteStatusColumns},
     };
     static_assert(steps[std::size(steps) - 1].targetVersion == CurrentSchemaVersion,
                   "the last migration step must reach CurrentSchemaVersion");
@@ -203,6 +204,8 @@ bool DatabaseSchema::initializeFreshDatabase(QSqlDatabase database) {
             "  comments_json TEXT NOT NULL DEFAULT '',"
             "  is_viewed INTEGER NOT NULL DEFAULT 1,"
             "  links_json TEXT NOT NULL DEFAULT '',"
+            "  remote_status TEXT NOT NULL DEFAULT '',"
+            "  synced_status TEXT NOT NULL DEFAULT '',"
             "  FOREIGN KEY (list_id) REFERENCES lists(id) ON DELETE CASCADE"
             ");"))) {
         return false;
@@ -446,6 +449,20 @@ bool DatabaseSchema::renameTrackerColumns(QSqlDatabase database) {
         return false;
     }
     return true;
+}
+
+bool DatabaseSchema::addRemoteStatusColumns(QSqlDatabase database) {
+    QSqlQuery q(database);
+    if (!q.exec(QStringLiteral("PRAGMA table_info(tasks);"))) return false;
+    QStringList columns;
+    while (q.next()) columns << q.value(1).toString();
+    q.finish();
+    if (!columns.contains(QLatin1String("remote_status"))
+        && !q.exec(QStringLiteral("ALTER TABLE tasks ADD COLUMN remote_status TEXT NOT NULL DEFAULT '';"))) {
+        return false;
+    }
+    return columns.contains(QLatin1String("synced_status"))
+        || q.exec(QStringLiteral("ALTER TABLE tasks ADD COLUMN synced_status TEXT NOT NULL DEFAULT '';"));
 }
 
 } // namespace gofi

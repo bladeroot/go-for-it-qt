@@ -577,6 +577,29 @@ QVector<RemoteTaskRef> TaskRepository::loadRemoteTaskRefs() const {
     return result;
 }
 
+QHash<QString, RemoteStatusState> TaskRepository::loadRemoteStatusStates(const QString& listId) const {
+    QHash<QString, RemoteStatusState> result;
+    QSqlQuery q(db());
+    q.prepare(QStringLiteral("SELECT remote_key, status, remote_status, synced_status FROM tasks WHERE list_id = :list_id AND remote_key != ''"));
+    q.bindValue(QStringLiteral(":list_id"), listId);
+    if (!q.exec()) return result;
+    while (q.next()) {
+        result.insert(q.value(0).toString(), RemoteStatusState{q.value(1).toString(), q.value(2).toString(), q.value(3).toString()});
+    }
+    return result;
+}
+
+bool TaskRepository::setRemoteStatusSeen(const QString& listId, const QString& issueKey, const QString& remoteStatus,
+                                         const QString& syncedStatus) {
+    QSqlQuery q(db());
+    q.prepare(QStringLiteral("UPDATE tasks SET remote_status = :remote, synced_status = :synced WHERE list_id = :list_id AND remote_key = :key"));
+    q.bindValue(QStringLiteral(":remote"), nonNullString(remoteStatus));
+    q.bindValue(QStringLiteral(":synced"), nonNullString(syncedStatus));
+    q.bindValue(QStringLiteral(":list_id"), listId);
+    q.bindValue(QStringLiteral(":key"), issueKey);
+    return q.exec();
+}
+
 bool TaskRepository::setRemoteIssueLinks(const QString& listId, const QString& issueKey, const QVariantList& links) {
     QSqlQuery q(db());
     q.prepare(QStringLiteral("UPDATE tasks SET links_json = :links WHERE list_id = :list_id AND remote_key = :remote_key"));

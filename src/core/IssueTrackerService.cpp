@@ -49,6 +49,22 @@ void IssueTrackerService::queueStatusChange(const TodoListEntry& listEntry, cons
     if (e.id >= 0) sendOutboxEntry(listEntry, e);
 }
 
+bool IssueTrackerService::canSendStatus(const TodoListEntry& listEntry, const QString& localStatus) {
+    const QString& provider = listEntry.provider;
+    const bool reopening = localStatus.isEmpty() || localStatus == QLatin1String("todo");
+    if (provider == QLatin1String("Jira")) return true;  // a missing transition keeps the status local
+    if (provider == QLatin1String("YouTrack")) {
+        return reopening || localStatus == QLatin1String("in_progress") || !remoteStatusMappedTo(listEntry.statusMapping, localStatus).isEmpty();
+    }
+    if (provider == QLatin1String("Redmine")) {
+        return reopening || resolveRedmineOpenStatusId(listEntry.statusMapping, localStatus) > 0;
+    }
+    if (provider == QLatin1String("Nextcloud")) {
+        return reopening || localStatus == QLatin1String("in_progress");
+    }
+    return false;  // GitHub, GitLab, Todoist: open or closed only
+}
+
 void IssueTrackerService::queueDescriptionChange(const TodoListEntry& listEntry, const QString& issueKey,
                                                  const QString& markdownDetails) {
     if (issueKey.trimmed().isEmpty() || normalizeBaseUrl(listEntry.serverUrl).isEmpty()) return;
@@ -109,6 +125,15 @@ void IssueTrackerService::sendOutboxEntry(const TodoListEntry& listEntry, const 
 }
 
 void IssueTrackerService::onRemoteChangeConfirmed(const QString& listId, const QString& issueKey, const QString& kind) {
+    dropOutboxInFlight(listId, issueKey, kind);
+    if (kind == QLatin1String("status")) {
+        // The tracker has the status now: the next sync takes the tracker's status again, whatever it is,
+        // instead of keeping the local one as an unsent local change.
+        DatabaseManager::instance().tasks().setRemoteStatusSeen(listId, issueKey, QString(), QString());
+    }
+}
+
+void IssueTrackerService::dropOutboxInFlight(const QString& listId, const QString& issueKey, const QString& kind) {
     auto it = m_outboxInFlight.find(outboxSlot(listId, issueKey, kind));
     if (it == m_outboxInFlight.end() || it->isEmpty()) return;
     DatabaseManager::instance().outbox().deleteOutboxEntry(it->takeFirst());
@@ -350,13 +375,20 @@ void IssueTrackerService::processSyncedItems(const TodoListEntry& entry,
     for (const OutboxEntry& e : db.outbox().loadOutbox(entry.id)) {
         if (e.kind == QLatin1String(OutboxRepository::StatusKind)) queuedStatus.insert(e.issueKey, e.payload);
     }
+    // A status changed locally is kept while the tracker still reports the status the last sync saw: the
+    // tracker cannot express every local status (e.g. "waiting" on GitHub), and a change that could not be
+    // sent must not be undone by the next sync. Once the tracker's status changes, the tracker wins.
+    const QHash<QString, RemoteStatusState> statusStates = db.tasks().loadRemoteStatusStates(entry.id);
     for (const RemoteIssueItem& item : items) {
         if (!item.key.isEmpty()) {
             remoteKeys.insert(item.key);
         }
-        const QString localStatus = queuedStatus.contains(item.key)
-            ? queuedStatus.value(item.key)
-            : mapRemoteStatusToLocal(item.remoteStatus, item.remoteStatusCategory, entry.statusMapping);
+        const QString mappedStatus = mapRemoteStatusToLocal(item.remoteStatus, item.remoteStatusCategory, entry.statusMapping);
+        const auto state = statusStates.constFind(item.key);
+        const bool localEditKept = state != statusStates.constEnd() && !state->syncedStatus.isEmpty()
+            && state->remoteStatus == item.remoteStatus && state->status != state->syncedStatus;
+        const QString localStatus = queuedStatus.contains(item.key) ? queuedStatus.value(item.key)
+            : (localEditKept ? state->status : mappedStatus);
         quint8 localPriority = item.priority;
         if (!entry.priorityMapping.isEmpty()) {
             const quint8 mapped = mapRemotePriorityToLocal(item.remotePriority, entry.priorityMapping);
@@ -371,7 +403,8 @@ void IssueTrackerService::processSyncedItems(const TodoListEntry& entry,
             item.durationSeconds, item.details, item.comments, &isNew, &oldStatus,
             item.detailsFetched, item.commentsFetched
         );
-        if (!ok || (item.linksFetched && !db.tasks().setRemoteIssueLinks(entry.id, item.key, item.links))) {
+        if (!ok || (item.linksFetched && !db.tasks().setRemoteIssueLinks(entry.id, item.key, item.links))
+            || !db.tasks().setRemoteStatusSeen(entry.id, item.key, item.remoteStatus, mappedStatus)) {
             hasDbError = true;
             break;
         }

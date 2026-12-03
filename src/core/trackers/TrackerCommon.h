@@ -48,6 +48,27 @@ inline QString escapeIcsText(const QString& str) {
     return out;
 }
 
+// The tracker status explicitly mapped to an open local status (e.g. "waiting"), or empty. Keys starting
+// with '_' are metadata (Redmine status ids), not status names.
+inline QString remoteStatusMappedTo(const QVariantMap& statusMapping, const QString& localStatus) {
+    for (auto it = statusMapping.cbegin(); it != statusMapping.cend(); ++it) {
+        if (it.key().startsWith(QLatin1Char('_'))) continue;
+        if (it.value().toString().compare(localStatus, Qt::CaseInsensitive) == 0) return it.key();
+    }
+    return {};
+}
+
+// Redmine status id for an open local status other than "todo", from the mapping and the learned ids.
+inline int resolveRedmineOpenStatusId(const QVariantMap& statusMapping, const QString& localStatus) {
+    for (auto it = statusMapping.cbegin(); it != statusMapping.cend(); ++it) {
+        if (it.key().startsWith(QLatin1Char('_')) || it.value().toString().compare(localStatus, Qt::CaseInsensitive) != 0) continue;
+        bool ok = false;
+        const int id = statusMapping.value(QStringLiteral("_id_") + it.key()).toInt(&ok);
+        if (ok && id > 0) return id;
+    }
+    return 0;
+}
+
 inline int resolveRedmineStatusId(const QVariantMap& statusMapping, bool done) {
     const int fallbackId = done ? 5 : 1;
     const QString targetCategory = done ? QStringLiteral("done") : QStringLiteral("todo");

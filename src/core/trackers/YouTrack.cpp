@@ -395,6 +395,7 @@ void IssueTrackerService::updateYouTrackDescription(const TodoListEntry& listEnt
 void IssueTrackerService::updateYouTrackStatusRemote(const TodoListEntry& listEntry,
                                                      const QString& issueKey,
                                                      bool done,
+                                                     const QString& localStatus,
                                                      const QString& baseUrl,
                                                      const std::function<void(QNetworkReply*)>& handleReply) {
     QUrl url(baseUrl + QStringLiteral("/api/commands"));
@@ -402,14 +403,20 @@ void IssueTrackerService::updateYouTrackStatusRemote(const TodoListEntry& listEn
     applyAuthHeader(req, listEntry);
     req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
 
-    QString statusCmd = done ? QStringLiteral("State Fixed") : QStringLiteral("State Open");
+    // Other open statuses (review, waiting, blocked, paused) only through a state mapped to them;
+    // canSendStatus() does not queue them otherwise.
+    const bool reopening = !done && (localStatus.isEmpty() || localStatus == QLatin1String("todo"));
+    QString statusCmd = done ? QStringLiteral("State Fixed")
+        : reopening ? QStringLiteral("State Open")
+        : localStatus == QLatin1String("in_progress") ? QStringLiteral("State {In Progress}") : QString();
     {
         // Pick the remote state mapped to the wanted local status; reopening prefers "todo",
         // then "in_progress", and never a canceled/paused state. Keys starting with '_' are
         // metadata entries, not remote state names.
         const QStringList wanted = done
             ? QStringList{QStringLiteral("done")}
-            : QStringList{QStringLiteral("todo"), QStringLiteral("in_progress")};
+            : reopening ? QStringList{QStringLiteral("todo"), QStringLiteral("in_progress")}
+            : QStringList{localStatus};
         QString chosenState;
         for (const QString& category : wanted) {
             for (auto it = listEntry.statusMapping.constBegin(); it != listEntry.statusMapping.constEnd(); ++it) {
@@ -425,6 +432,7 @@ void IssueTrackerService::updateYouTrackStatusRemote(const TodoListEntry& listEn
             statusCmd = QStringLiteral("State {%1}").arg(chosenState);
         }
     }
+    if (statusCmd.isEmpty()) return;
 
     QJsonObject payload{
         {QStringLiteral("issues"), QJsonArray{QJsonObject{{QStringLiteral("idReadable"), issueKey.trimmed()}}}},
@@ -494,12 +502,12 @@ void YouTrackProvider::updateDescription(const TodoListEntry& entry,
 void YouTrackProvider::updateStatusRemote(const TodoListEntry& entry,
                                           const QString& issueKey,
                                           bool done,
-                                          const QString&,
+                                          const QString& localStatus,
                                           bool,
                                           const QString& baseUrl,
                                           const StatusReplyHandler& handleReply,
                                           const StatusErrorHandler&) {
-    service()->updateYouTrackStatusRemote(entry, issueKey, done, baseUrl, handleReply);
+    service()->updateYouTrackStatusRemote(entry, issueKey, done, localStatus, baseUrl, handleReply);
 }
 
 void YouTrackProvider::postComment(const TodoListEntry& entry,

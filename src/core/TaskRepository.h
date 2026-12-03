@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../todotxt/TxtTask.h"
+#include <QHash>
 #include <QMap>
 #include <QSqlDatabase>
 #include <QString>
@@ -25,6 +26,13 @@ struct RemoteTaskRef {
     QString details;
 };
 
+// The status bookkeeping of one tracker task (see DatabaseSchema::addRemoteStatusColumns).
+struct RemoteStatusState {
+    QString status;        // current local status
+    QString remoteStatus;  // tracker status seen by the last sync
+    QString syncedStatus;  // local status the last sync set
+};
+
 class TaskRepository {
 public:
     explicit TaskRepository(DatabaseManager* db = nullptr);
@@ -47,6 +55,9 @@ public:
     bool setRemoteIssueLinks(const QString& listId, const QString& issueKey, const QVariantList& links);
     // Every task with a tracker key, in all lists.
     [[nodiscard]] QVector<RemoteTaskRef> loadRemoteTaskRefs() const;
+    // Status bookkeeping of a list's tracker tasks, by key.
+    [[nodiscard]] QHash<QString, RemoteStatusState> loadRemoteStatusStates(const QString& listId) const;
+    bool setRemoteStatusSeen(const QString& listId, const QString& issueKey, const QString& remoteStatus, const QString& syncedStatus);
     bool markTaskViewed(qint64 taskId, bool viewed = true);
     bool updateTaskDoneAndOrder(const TxtTask& task, int sortOrder);
     bool moveTaskDoneAndReorder(const TxtTask& task, int newOrder, const QMap<QString, QVector<TxtTask>>& remainingPerList, bool remainingDone);

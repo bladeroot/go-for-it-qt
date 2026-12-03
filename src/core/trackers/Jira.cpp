@@ -448,11 +448,15 @@ QVariantList IssueTrackerService::parseJiraPrioritiesJson(const QByteArray& json
 }
 
 QString IssueTrackerService::pickJiraTransition(const QJsonArray& transitions, bool done, const QString& localStatus) {
-    // Closing goes to the "done" category; reopening to "To Do" ("new"), or "In Progress"
-    // ("indeterminate") for in_progress, or a review status for review. A review status is found by
-    // name first, because Jira files review and in-progress statuses under the same category. Otherwise
-    // category matches win over name matches, and there is deliberately no fallback to another category.
-    // Waiting and blocked are found by name the same way.
+    const auto targetName = [](const QJsonValue& val) {
+        return val.toObject().value(QStringLiteral("to")).toObject().value(QStringLiteral("name")).toString().toLower();
+    };
+    const auto idOf = [](const QJsonValue& val) { return val.toObject().value(QStringLiteral("id")).toString(); };
+
+    // Review, waiting, blocked and paused are found by the target status name only (Jira files review and
+    // in-progress statuses under the same category). There is no category fallback: "In Progress" for
+    // "waiting" would make the next sync turn the task into in_progress. Without such a transition the
+    // status stays local.
     QStringList wantedNames;
     if (!done && localStatus == QStringLiteral("review")) {
         wantedNames = {QStringLiteral("review"), QStringLiteral("testing")};
@@ -460,20 +464,23 @@ QString IssueTrackerService::pickJiraTransition(const QJsonArray& transitions, b
         wantedNames = {QStringLiteral("waiting"), QStringLiteral("info"), QStringLiteral("feedback")};
     } else if (!done && localStatus == QStringLiteral("blocked")) {
         wantedNames = {QStringLiteral("block"), QStringLiteral("hold")};
+    } else if (!done && localStatus == QStringLiteral("paused")) {
+        wantedNames = {QStringLiteral("pause"), QStringLiteral("postpone"), QStringLiteral("defer")};
     }
-    const bool review = !wantedNames.isEmpty();
-    const QString wantedCategory = done ? QStringLiteral("done")
-        : ((localStatus == QStringLiteral("in_progress") || review) ? QStringLiteral("indeterminate") : QStringLiteral("new"));
-    const auto targetName = [](const QJsonValue& val) {
-        return val.toObject().value(QStringLiteral("to")).toObject().value(QStringLiteral("name")).toString().toLower();
-    };
-    const auto idOf = [](const QJsonValue& val) { return val.toObject().value(QStringLiteral("id")).toString(); };
-
-    for (const QString& wanted : std::as_const(wantedNames)) {
-        for (const QJsonValue& val : transitions) {
-            if (targetName(val).contains(wanted)) return idOf(val);
+    if (!wantedNames.isEmpty()) {
+        for (const QString& wanted : std::as_const(wantedNames)) {
+            for (const QJsonValue& val : transitions) {
+                if (targetName(val).contains(wanted)) return idOf(val);
+            }
         }
+        return {};
     }
+
+    // Closing goes to the "done" category; reopening to "To Do" ("new"), or "In Progress"
+    // ("indeterminate") for in_progress. Category matches win over name matches, and there is
+    // deliberately no fallback to another category.
+    const QString wantedCategory = done ? QStringLiteral("done")
+        : (localStatus == QStringLiteral("in_progress") ? QStringLiteral("indeterminate") : QStringLiteral("new"));
     for (const QJsonValue& val : transitions) {
         const QString catKey = val.toObject().value(QStringLiteral("to")).toObject().value(QStringLiteral("statusCategory"))
                                    .toObject().value(QStringLiteral("key")).toString().toLower();
@@ -907,6 +914,15 @@ void IssueTrackerService::updateJiraStatusRemote(const TodoListEntry& listEntry,
                                            .value(QStringLiteral("transitions")).toArray();
         const QString selectedTransitionId = pickJiraTransition(transitions, done, localStatus);
         if (selectedTransitionId.isEmpty()) {
+            const bool namedStatus = !done && localStatus != QLatin1String("todo") && localStatus != QLatin1String("in_progress")
+                && !localStatus.isEmpty();
+            if (namedStatus) {
+                // Nothing to send: the workflow has no such status. The change stays local; syncs keep it
+                // while the issue's Jira status does not change.
+                setStatusMessage(tr("Jira offers no transition for %1 to this status; the status is kept locally.").arg(issueKey));
+                dropOutboxInFlight(listEntry.id, issueKey, QStringLiteral("status"));
+                return;
+            }
             fail(tr("No matching Jira transition to update status of %1; status was not changed on %2.")
                      .arg(issueKey, listEntry.provider));
             return;

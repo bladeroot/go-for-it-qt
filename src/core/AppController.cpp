@@ -597,9 +597,11 @@ bool AppController::changeTaskStatusSource(bool fromDoneList, int sourceRow, con
             tr("Task status changed"),
             QStringLiteral("%1: %2 → %3").arg(desc, oldStatus, normNewStatus)
         );
-        if (!remoteKey.isEmpty() && !effectiveListId.isEmpty() && wasClosed != willBeClosed) {
+        if (!remoteKey.isEmpty() && !effectiveListId.isEmpty()) {
             for (const TodoListEntry& listEntry : m_listManager.entries()) {
-                if (listEntry.id == effectiveListId && listEntry.provider != QStringLiteral("SQLite") && listEntry.syncStatusToRemote) {
+                // Open <-> closed always; between open statuses only where the tracker can express it.
+                if (listEntry.id == effectiveListId && listEntry.provider != QStringLiteral("SQLite") && listEntry.syncStatusToRemote
+                    && (wasClosed != willBeClosed || IssueTrackerService::canSendStatus(listEntry, normNewStatus))) {
                     m_issueTracker.queueStatusChange(listEntry, remoteKey, willBeClosed, normNewStatus);
                     break;
                 }

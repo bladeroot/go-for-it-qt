@@ -869,7 +869,7 @@ private slots:
             QVERIFY(DatabaseSchema::setUserVersion(db, 7));
 
             QVERIFY(DatabaseSchema::createSchema(db));
-            QCOMPARE(DatabaseSchema::userVersion(db), 8);
+            QCOMPARE(DatabaseSchema::userVersion(db), DatabaseSchema::CurrentSchemaVersion);
             QVERIFY2(q.exec(QStringLiteral("SELECT t.remote_key, t.worklog_synced_seconds, t.timer_seconds, l.server_url, l.server_user, l.remote_query "
                                            "FROM tasks t JOIN lists l ON l.id = t.list_id")), qPrintable(q.lastError().text()));
             QVERIFY(q.next());
@@ -3636,6 +3636,49 @@ private slots:
         QCOMPARE(blocker.value("inList").toBool(), true);
         QCOMPARE(blocker.value("closedInList").toBool(), true);
         QVERIFY(ctrl.getTaskLinksById(-1).isEmpty());
+    }
+
+    // Moving a tracker task between open statuses (e.g. To-Do -> Blocked) queues the change for trackers
+    // that can express it (Jira); for GitHub, which only knows open and closed, nothing is queued and the
+    // status stays local.
+    void testOpenStatusChangeIsQueuedOnlyWhereTheTrackerCanTakeIt() {
+        const QString dbPath = m_testSandbox.filePath(QStringLiteral("open_status_queue.db"));
+        QFile::remove(dbPath);
+        AppController ctrl(QString(), dbPath);
+        DatabaseManager& db = DatabaseManager::instance();
+        const auto addList = [&](const QString& provider) {
+            QVariantMap cfg = ctrl.listManager()->getListConfig(QString());
+            cfg[QStringLiteral("name")] = provider;
+            cfg[QStringLiteral("provider")] = provider;
+            cfg[QStringLiteral("serverUrl")] = QStringLiteral("https://%1.example.invalid").arg(provider.toLower());
+            cfg[QStringLiteral("apiToken")] = QStringLiteral("token");
+            cfg[QStringLiteral("syncStatusToRemote")] = true;
+            return ctrl.listManager()->saveListConfig(cfg);
+        };
+        for (const QString& provider : {QStringLiteral("Jira"), QStringLiteral("GitHub")}) {
+            const QString listId = addList(provider);
+            QVERIFY(!listId.isEmpty());
+            const QString key = provider == QLatin1String("Jira") ? QStringLiteral("J-1") : QStringLiteral("GH#o/r#1");
+            TxtTask t = TxtTask::fromSimpleTxt(key + QStringLiteral(" Task"), false, false);
+            t.setRemoteKey(key);
+            QVERIFY(db.insertTask(listId, t, 0) > 0);
+            ctrl.selectListById(listId);
+            int row = -1;
+            for (int r = 0; r < ctrl.todoProxyModel()->rowCount(); ++r) {
+                if (ctrl.todoProxyModel()->data(ctrl.todoProxyModel()->index(r, 0), TaskStoreModel::RemoteKeyRole).toString() == key) row = r;
+            }
+            QVERIFY(row >= 0);
+            QVERIFY(ctrl.changeTaskStatus(AppController::TodoView, row, QStringLiteral("blocked")));
+            const QVector<OutboxEntry> queued = db.outbox().loadOutbox(listId);
+            if (provider == QLatin1String("Jira")) {
+                QCOMPARE(queued.size(), 1);
+                QCOMPARE(queued.first().payload, QStringLiteral("blocked"));
+                QCOMPARE(queued.first().done, false);
+            } else {
+                QVERIFY(queued.isEmpty());
+            }
+            QCOMPARE(ctrl.onHoldProxyModel()->rowCount(), 1);
+        }
     }
 
     // Tasks often point to their merge requests, and those merge requests may be tasks of a GitLab / GitHub

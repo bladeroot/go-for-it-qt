@@ -511,6 +511,7 @@ void IssueTrackerService::updateNextcloudDescription(const TodoListEntry& listEn
 void IssueTrackerService::updateNextcloudStatusRemote(const TodoListEntry& listEntry,
                                                       const QString& issueKey,
                                                       bool done,
+                                                      const QString& localStatus,
                                                       const std::function<void(QNetworkReply*)>& handleReply,
                                                       const std::function<void(int, const QString&)>& failWithError) {
     QString uid = issueKey.trimmed();
@@ -527,7 +528,7 @@ void IssueTrackerService::updateNextcloudStatusRemote(const TodoListEntry& listE
     applyAuthHeader(req, listEntry);
 
     QNetworkReply* getReply = m_nam.get(req);
-    connect(getReply, &QNetworkReply::finished, this, [this, getReply, req, issueKey, done, handleReply, failWithError]() {
+    connect(getReply, &QNetworkReply::finished, this, [this, getReply, req, issueKey, done, localStatus, handleReply, failWithError]() {
         getReply->deleteLater();
         const int statusCode = getReply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         if (getReply->error() != QNetworkReply::NoError || (statusCode >= 400 && statusCode < 600)) {
@@ -574,7 +575,9 @@ void IssueTrackerService::updateNextcloudStatusRemote(const TodoListEntry& listE
             skippingFolded = managedRe.match(line).hasMatch();
             if (!skippingFolded) kept << line;
         }
-        QStringList added{done ? QStringLiteral("STATUS:COMPLETED") : QStringLiteral("STATUS:NEEDS-ACTION")};
+        QStringList added{done ? QStringLiteral("STATUS:COMPLETED")
+                               : localStatus == QLatin1String("in_progress") ? QStringLiteral("STATUS:IN-PROCESS")
+                                                                             : QStringLiteral("STATUS:NEEDS-ACTION")};
         if (done) {
             added << QStringLiteral("COMPLETED:") + QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyyMMdd'T'HHmmss'Z'"));
             added << QStringLiteral("PERCENT-COMPLETE:100");
@@ -677,12 +680,12 @@ void NextcloudProvider::updateDescription(const TodoListEntry& entry,
 void NextcloudProvider::updateStatusRemote(const TodoListEntry& entry,
                                            const QString& issueKey,
                                            bool done,
-                                           const QString&,
+                                           const QString& localStatus,
                                            bool,
                                            const QString&,
                                            const StatusReplyHandler& handleReply,
                                            const StatusErrorHandler& failWithError) {
-    service()->updateNextcloudStatusRemote(entry, issueKey, done, handleReply, failWithError);
+    service()->updateNextcloudStatusRemote(entry, issueKey, done, localStatus, handleReply, failWithError);
 }
 
 void NextcloudProvider::postComment(const TodoListEntry& entry,

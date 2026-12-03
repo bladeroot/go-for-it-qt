@@ -6,7 +6,7 @@ namespace gofi {
 
 class DatabaseSchema {
 public:
-    static constexpr int CurrentSchemaVersion = 8;
+    static constexpr int CurrentSchemaVersion = 9;
 
     static bool createSchema(QSqlDatabase database);
     [[nodiscard]] static int userVersion(QSqlDatabase database);
@@ -22,6 +22,9 @@ private:
     static bool addTaskLinksColumn(QSqlDatabase database);
     // Version 8: jira_key -> remote_key, jira_url -> server_url and the other Jira-named columns.
     static bool renameTrackerColumns(QSqlDatabase database);
+    // Version 9: tasks.remote_status (the tracker status seen by the last sync) and tasks.synced_status
+    // (the local status that sync set), so a local status change is kept until the tracker's changes.
+    static bool addRemoteStatusColumns(QSqlDatabase database);
 };
 
 } // namespace gofi

@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Moving a tracker task between open statuses (e.g. To-Do → Blocked or Waiting for Reply) is sent to the tracker where it can express that status: Jira through a transition to a status of that name, YouTrack and Redmine through a status mapped to it in the list settings, Nextcloud for In Progress. As before, sending statuses has to be enabled in the list settings.
+
+### Fixed
+- A status changed locally is no longer undone by the next sync while the tracker still reports the same status; this covers trackers that cannot express it (GitHub has no "waiting") and changes that are not sent. When the status changes on the tracker, the tracker's status applies.
+
+### Changed
+- The database is upgraded to schema version 9 on the first start (two columns that remember the tracker status seen by the last sync).
+
 ---
 
 ## [2.0.10] - 2026-12-03

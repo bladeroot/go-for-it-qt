@@ -3956,6 +3956,141 @@ private slots:
     // KB-98: Nextcloud status push failed silently if GET returned an HTTP error or if the
     // response body did not contain a valid VTODO block (handleReply was called on an already-finished
     // reply, which never fired, and missing VTODO returned early without error).
+    // A local status change survives syncs while the tracker still reports the status the last sync saw:
+    // the tracker may not be able to express it (GitHub has no "waiting"), or sending it is still pending.
+    // Once the tracker's status changes, the tracker wins; a changed status mapping applies to tasks that
+    // were not edited locally.
+    void testLocalStatusChangeIsKeptUntilTrackerStatusChanges() {
+        DatabaseManager& db = DatabaseManager::instance();
+        QVERIFY(db.initialize(m_testSandbox.filePath(QStringLiteral("keep_local_status.db"))));
+        TodoListEntry entry;
+        entry.id = QStringLiteral("keep_local");
+        entry.name = QStringLiteral("Keep");
+        entry.provider = QStringLiteral("Jira");
+        QVERIFY(db.saveList(entry, 0));
+        const auto item = [](const QString& key, const QString& status, const QString& category) {
+            RemoteIssueItem i;
+            i.key = key;
+            i.description = key + QStringLiteral(" Task");
+            i.remoteStatus = status;
+            i.remoteStatusCategory = category;
+            return i;
+        };
+        const auto statusOf = [&](const QString& key) {
+            for (const bool done : {false, true}) {
+                for (const TxtTask& t : db.loadTasks(entry.id, done)) if (t.remoteKey() == key) return t.status();
+            }
+            return QString();
+        };
+        const auto setLocal = [&](const QString& key, const QString& status) {
+            for (TxtTask t : db.loadTasks(entry.id, false)) {
+                if (t.remoteKey() != key) continue;
+                t.setStatus(status);
+                QVERIFY(db.updateTaskFields(t, TaskField::Status));
+            }
+        };
+        IssueTrackerService svc;
+        svc.processSyncedItems(entry, {item("K-1", "To Do", "new"), item("K-2", "To Do", "new")}, QStringLiteral("Jira"), false, false, false);
+        QCOMPARE(statusOf("K-1"), QStringLiteral("todo"));
+
+        setLocal(QStringLiteral("K-1"), QStringLiteral("waiting"));
+        svc.processSyncedItems(entry, {item("K-1", "To Do", "new"), item("K-2", "To Do", "new")}, QStringLiteral("Jira"), false, false, false);
+        QCOMPARE(statusOf("K-1"), QStringLiteral("waiting"));  // tracker unchanged: kept
+        svc.processSyncedItems(entry, {item("K-1", "In Progress", "indeterminate"), item("K-2", "To Do", "new")}, QStringLiteral("Jira"), false, false, false);
+        QCOMPARE(statusOf("K-1"), QStringLiteral("in_progress"));  // tracker changed: it wins
+
+        // A new mapping applies to a task without a local change.
+        entry.statusMapping = QVariantMap{{QStringLiteral("To Do"), QStringLiteral("paused")}};
+        svc.processSyncedItems(entry, {item("K-1", "In Progress", "indeterminate"), item("K-2", "To Do", "new")}, QStringLiteral("Jira"), false, false, false);
+        QCOMPARE(statusOf("K-2"), QStringLiteral("paused"));
+
+        // A confirmed status push makes the tracker's status count again, even if it did not change.
+        setLocal(QStringLiteral("K-2"), QStringLiteral("blocked"));
+        emit svc.remoteChangeConfirmed(entry.id, QStringLiteral("K-2"), QStringLiteral("status"));
+        svc.processSyncedItems(entry, {item("K-1", "In Progress", "indeterminate"), item("K-2", "To Do", "new")}, QStringLiteral("Jira"), false, false, false);
+        QCOMPARE(statusOf("K-2"), QStringLiteral("paused"));
+        db.close();
+    }
+
+    // Changes between open statuses are sent where the tracker can express them exactly: Jira by a transition
+    // of that name (never a category fallback), YouTrack and Redmine through a status mapped to it, Nextcloud
+    // for in_progress (IN-PROCESS). GitHub, GitLab and Todoist only know open and closed.
+    void testOpenStatusChangesAreSentWhereTheTrackerCanExpressThem() {
+        TodoListEntry jira; jira.provider = QStringLiteral("Jira");
+        TodoListEntry github; github.provider = QStringLiteral("GitHub");
+        TodoListEntry nextcloud; nextcloud.provider = QStringLiteral("Nextcloud");
+        TodoListEntry youtrack; youtrack.provider = QStringLiteral("YouTrack");
+        youtrack.statusMapping = QVariantMap{{QStringLiteral("Waiting for reply"), QStringLiteral("waiting")}};
+        TodoListEntry redmine; redmine.provider = QStringLiteral("Redmine");
+        redmine.statusMapping = QVariantMap{{QStringLiteral("Feedback"), QStringLiteral("waiting")}, {QStringLiteral("_id_Feedback"), 4},
+                                            {QStringLiteral("On hold"), QStringLiteral("blocked")}};
+        QVERIFY(IssueTrackerService::canSendStatus(jira, QStringLiteral("blocked")));
+        QVERIFY(!IssueTrackerService::canSendStatus(github, QStringLiteral("waiting")));
+        QVERIFY(!IssueTrackerService::canSendStatus(github, QStringLiteral("in_progress")));
+        QVERIFY(IssueTrackerService::canSendStatus(nextcloud, QStringLiteral("in_progress")));
+        QVERIFY(!IssueTrackerService::canSendStatus(nextcloud, QStringLiteral("waiting")));
+        QVERIFY(IssueTrackerService::canSendStatus(youtrack, QStringLiteral("waiting")));
+        QVERIFY(!IssueTrackerService::canSendStatus(youtrack, QStringLiteral("blocked")));
+        QVERIFY(IssueTrackerService::canSendStatus(redmine, QStringLiteral("waiting")));
+        QVERIFY(!IssueTrackerService::canSendStatus(redmine, QStringLiteral("blocked")));  // no learned id
+
+        const QJsonArray transitions = QJsonDocument::fromJson(R"([
+            {"id": "11", "to": {"name": "In Progress", "statusCategory": {"key": "indeterminate"}}},
+            {"id": "41", "to": {"name": "To Do", "statusCategory": {"key": "new"}}},
+            {"id": "71", "to": {"name": "Postponed", "statusCategory": {"key": "new"}}}
+        ])").array();
+        QCOMPARE(IssueTrackerService::pickJiraTransition(transitions, false, QStringLiteral("waiting")), QString());  // not "11"
+        QCOMPARE(IssueTrackerService::pickJiraTransition(transitions, false, QStringLiteral("blocked")), QString());
+        QCOMPARE(IssueTrackerService::pickJiraTransition(transitions, false, QStringLiteral("paused")), QStringLiteral("71"));
+        QCOMPARE(IssueTrackerService::pickJiraTransition(transitions, false, QStringLiteral("in_progress")), QStringLiteral("11"));
+
+        QTcpServer server;
+        if (!server.listen(QHostAddress::LocalHost, 0)) QSKIP("Cannot bind to loopback port in restricted sandbox");
+        QStringList requests;
+        serveHttpFull(server, [&](const QByteArray& method, const QByteArray& target, const QByteArray&, const QByteArray& body) {
+            requests << QString::fromUtf8(method + ' ' + target + ' ' + body);
+            if (method == "GET" && target.endsWith("/transitions")) {
+                return httpResponse("200 OK", "application/json", R"({"transitions":[{"id":"11","to":{"name":"In Progress","statusCategory":{"key":"indeterminate"}}}]})");
+            }
+            if (method == "GET") {
+                return httpResponse("200 OK", "text/calendar",
+                                    "BEGIN:VCALENDAR\r\nBEGIN:VTODO\r\nUID:uid1\r\nSUMMARY:T\r\nSTATUS:NEEDS-ACTION\r\nEND:VTODO\r\nEND:VCALENDAR\r\n");
+            }
+            return httpResponse("200 OK", "application/json", "{}");
+        });
+        RemoteWritesEnabled enabled;
+        IssueTrackerService svc;
+        QSignalSpy failSpy(&svc, &IssueTrackerService::syncFailed);
+        const auto sentFor = [&](TodoListEntry e, const QString& key, const QString& status) {
+            const QString url = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+            e.id = QStringLiteral("open_status_") + e.provider;
+            e.serverUrl = e.provider == QLatin1String("Nextcloud") ? url + QStringLiteral("/cal/") : url;
+            e.apiToken = QStringLiteral("token");
+            e.syncStatusToRemote = true;
+            requests.clear();
+            svc.updateIssueStatusRemote(e, key, false, status);
+            if (!QTest::qWaitFor([&] { return !requests.isEmpty() && requests.last().startsWith(QStringLiteral("P")); }, 5000)) return QString();
+            return requests.isEmpty() ? QString() : requests.last();
+        };
+        QVERIFY2(sentFor(youtrack, QStringLiteral("YT-1"), QStringLiteral("waiting")).contains(QStringLiteral("State {Waiting for reply}")), qPrintable(requests.join('\n')));
+        QVERIFY2(sentFor(redmine, QStringLiteral("RM#p#9"), QStringLiteral("waiting")).contains(QStringLiteral("\"status_id\":4")), qPrintable(requests.join('\n')));
+        QVERIFY2(sentFor(nextcloud, QStringLiteral("NC#uid1"), QStringLiteral("in_progress")).contains(QStringLiteral("STATUS:IN-PROCESS")), qPrintable(requests.join('\n')));
+
+        // Jira without a "waiting" transition: nothing is posted and no error is reported.
+        TodoListEntry j = jira;
+        j.id = QStringLiteral("open_status_jira");
+        j.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+        j.apiToken = QStringLiteral("token");
+        j.syncStatusToRemote = true;
+        requests.clear();
+        svc.updateIssueStatusRemote(j, QStringLiteral("J-1"), false, QStringLiteral("waiting"));
+        QTRY_COMPARE_WITH_TIMEOUT(svc.lastStatusMessage(),
+            QCoreApplication::translate("gofi::IssueTrackerService", "Jira offers no transition for %1 to this status; the status is kept locally.").arg(QStringLiteral("J-1")), 5000);
+        QCOMPARE(requests.size(), 1);  // the GET of the transitions only
+        QCOMPARE(failSpy.count(), 0);
+        server.close();
+    }
+
     void testNextcloudStatusPushEmitsSyncFailedOnErrorAndInvalidVTodo() {
         QTcpServer server;
         if (!server.listen(QHostAddress::LocalHost, 0)) {

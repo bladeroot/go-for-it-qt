@@ -86,6 +86,10 @@ public:
     // status change is queued, syncing keeps the local status instead of the tracker's old one.
     static constexpr int MaxOutboxAttempts = 5;
     void queueStatusChange(const TodoListEntry& listEntry, const QString& issueKey, bool done, const QString& localStatus);
+    // Whether the list's tracker can be set to an open local status other than by reopening (Jira by a
+    // transition of that name, YouTrack / Redmine through a mapped status, Nextcloud for in_progress).
+    // Otherwise the status stays local (and is kept by later syncs while the tracker's status is unchanged).
+    [[nodiscard]] static bool canSendStatus(const TodoListEntry& listEntry, const QString& localStatus);
     void queueDescriptionChange(const TodoListEntry& listEntry, const QString& issueKey, const QString& markdownDetails);
     void queueComment(const TodoListEntry& listEntry, const QString& issueKey, const QString& markdownComment);
     void flushOutbox(const TodoListEntry& listEntry);
@@ -222,7 +226,7 @@ private:
     // Nextcloud actions
     void postNextcloudWorklog(const TodoListEntry& listEntry, qint64 activityLogId, const QString& issueKey, quint32 runtimeSeconds);
     void updateNextcloudDescription(const TodoListEntry& listEntry, const QString& issueKey, const QString& markdownDetails);
-    void updateNextcloudStatusRemote(const TodoListEntry& listEntry, const QString& issueKey, bool done, const std::function<void(QNetworkReply*)>& handleReply, const std::function<void(int, const QString&)>& failWithError);
+    void updateNextcloudStatusRemote(const TodoListEntry& listEntry, const QString& issueKey, bool done, const QString& localStatus, const std::function<void(QNetworkReply*)>& handleReply, const std::function<void(int, const QString&)>& failWithError);
     void postNextcloudComment(const TodoListEntry& listEntry, const QString& issueKey, const QString& markdownComment);
     static QUrl buildNextcloudBrowserUrl(const TodoListEntry& listEntry, const QString& issueKey);
 
@@ -231,7 +235,7 @@ private:
     void fetchRedmineStatuses(const QString& baseUrl, const TodoListEntry& tempEntry, const QVariantMap& existingMapping);
     void postRedmineWorklog(const TodoListEntry& listEntry, qint64 activityLogId, const QString& issueKey, quint32 runtimeSeconds, const QDateTime& startTimeUtc, const QString& baseUrl);
     void updateRedmineDescription(const TodoListEntry& listEntry, const QString& issueKey, const QString& markdownDetails, const QString& baseUrl);
-    void updateRedmineStatusRemote(const TodoListEntry& listEntry, const QString& issueKey, bool done, const QString& baseUrl, const std::function<void(QNetworkReply*)>& handleReply);
+    void updateRedmineStatusRemote(const TodoListEntry& listEntry, const QString& issueKey, bool done, const QString& localStatus, const QString& baseUrl, const std::function<void(QNetworkReply*)>& handleReply);
     void postRedmineComment(const TodoListEntry& listEntry, const QString& issueKey, const QString& markdownComment, const QString& baseUrl);
     static QUrl buildRedmineBrowserUrl(const TodoListEntry& listEntry, const QString& issueKey);
 
@@ -239,7 +243,7 @@ private:
     void fetchYouTrackStatuses(const QString& baseUrl, const TodoListEntry& tempEntry, const QVariantMap& existingMapping);
     void postYouTrackWorklog(const TodoListEntry& listEntry, qint64 activityLogId, const QString& issueKey, quint32 runtimeSeconds, const QDateTime& startTimeUtc, const QString& baseUrl);
     void updateYouTrackDescription(const TodoListEntry& listEntry, const QString& issueKey, const QString& markdownDetails, const QString& baseUrl);
-    void updateYouTrackStatusRemote(const TodoListEntry& listEntry, const QString& issueKey, bool done, const QString& baseUrl, const std::function<void(QNetworkReply*)>& handleReply);
+    void updateYouTrackStatusRemote(const TodoListEntry& listEntry, const QString& issueKey, bool done, const QString& localStatus, const QString& baseUrl, const std::function<void(QNetworkReply*)>& handleReply);
     void postYouTrackComment(const TodoListEntry& listEntry, const QString& issueKey, const QString& markdownComment, const QString& baseUrl);
     static QUrl buildYouTrackBrowserUrl(const TodoListEntry& listEntry, const QString& issueKey);
 
@@ -263,6 +267,8 @@ private:
     QHash<QString, QString> m_jiraBearerTokens;
     void sendOutboxEntry(const TodoListEntry& listEntry, const OutboxEntry& entry);
     void onRemoteChangeConfirmed(const QString& listId, const QString& issueKey, const QString& kind);
+    // Deletes the outbox entry being sent, without treating the change as applied by the tracker.
+    void dropOutboxInFlight(const QString& listId, const QString& issueKey, const QString& kind);
     OutboxSender m_outboxSender;
     QHash<QString, QList<qint64>> m_outboxInFlight;  // "<list>|<key>|<kind>" -> outbox ids sent by this process
     std::function<bool(const QString& listId, const QString& remoteKey)> m_activeTaskChecker;
