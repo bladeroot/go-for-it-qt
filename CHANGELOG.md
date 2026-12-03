@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Two Todoist sync error messages are translated (KB-160).
+- Closing the terminal running the TUI, logging out or `kill` no longer loses a running timer session: it is logged (and its worklog posted) like on a normal quit, and the terminal is restored (KB-162).
 - Nextcloud: task titles no longer show `&amp;` or `&#13;`, and closing, describing or commenting a task reaches the server again; existing tasks keep their timers (KB-161).
 
 ### Changed
