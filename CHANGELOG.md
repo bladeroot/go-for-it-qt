@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Two Todoist sync error messages are translated (KB-160).
+- Nextcloud: task titles no longer show `&amp;` or `&#13;`, and closing, describing or commenting a task reaches the server again; existing tasks keep their timers (KB-161).
 
 ### Changed
 - Tracker tokens are read from the keyring in one request at start instead of several requests per tracker list (KB-159).
