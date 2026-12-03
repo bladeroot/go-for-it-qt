@@ -668,10 +668,16 @@ void CredentialStore::deleteOrphanedTokens(const QString& listId) {
 }
 
 bool CredentialStore::deleteFromKeyring(const QString& listId) {
+    return deleteFromKeyring(listId, currentDbScope());
+}
+
+bool CredentialStore::deleteFromKeyring(const QString& listId, const QString& dbScope) {
     if (!isKeyringAvailable() || listId.isEmpty()) {
         return false;
     }
-    m_keyringTokens.remove(scopedKey(listId));
+    if (dbScope == currentDbScope()) {
+        m_keyringTokens.remove(scopedKey(listId));
+    }
     QDBusConnection bus = activeBus();
     QDBusMessage searchMsg = QDBusMessage::createMethodCall(
         m_serviceName,
@@ -683,7 +689,6 @@ bool CredentialStore::deleteFromKeyring(const QString& listId) {
     StringStringMap attributes;
     attributes.insert(QStringLiteral("application"), QStringLiteral("go-for-it-qt"));
     attributes.insert(QStringLiteral("list_id"), listId);
-    const QString dbScope = currentDbScope();
     if (!dbScope.isEmpty()) {
         attributes.insert(QStringLiteral("db_path"), dbScope);
     }
@@ -911,6 +916,18 @@ void CredentialStore::processPendingDeletions() {
 
         if (matchesScope && !listId.isEmpty()) {
             if (deleteFromKeyring(listId)) {
+                modified = true;
+                continue;
+            }
+        } else if (!matchesScope) {
+            // Recorded under a database path that no longer exists (the database was moved or renamed since):
+            // no instance will ever open that scope again, so delete it from here. A path that still exists
+            // is another database, whose own instance deletes it.
+            const int sep = itemKey.lastIndexOf(QLatin1Char(':'));
+            const QString otherScope = sep > 0 ? itemKey.left(sep) : QString();
+            const QString otherListId = sep > 0 ? itemKey.mid(sep + 1) : QString();
+            if (!otherListId.isEmpty() && QDir::isAbsolutePath(otherScope) && isOrphanedScope(otherScope)
+                && deleteFromKeyring(otherListId, otherScope)) {
                 modified = true;
                 continue;
             }

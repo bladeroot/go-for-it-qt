@@ -964,6 +964,51 @@ private slots:
         QDBusConnection::disconnectFromBus(fakeName);
         QDBusConnection::disconnectFromBus(clientName);
     }
+    // A list removed while the wallet was locked leaves a pending deletion keyed by the database path. If the
+    // database is then renamed or moved outside the app, no instance ever opens that path again: the entry and
+    // the secret stayed forever.
+    void testPendingDeletionOfMovedDatabaseIsProcessed() {
+        PrivateDBus bus;
+        if (bus.address.isEmpty()) {
+            QSKIP("dbus-daemon is not available");
+        }
+        QTemporaryDir dir(m_testSandbox.filePath(QStringLiteral("cs_pendmove_XXXXXX")));
+        QVERIFY(dir.isValid());
+        const QString credsPath = dir.filePath(QStringLiteral("credentials.json"));
+        FakeKeyring keyring(bus, QStringLiteral("cs_pendmove"), credsPath);
+        QVERIFY(keyring.ok);
+        const QString oldPath = dir.filePath(QStringLiteral("old.db"));
+        const QString newPath = dir.filePath(QStringLiteral("new.db"));
+        const QString listId = QStringLiteral("cs_pendmove_list");
+        auto& store = gofi::CredentialStore::instance();
+        auto& db = DatabaseManager::instance();
+
+        QVERIFY(db.initialize(oldPath));
+        QVERIFY(db.saveList(trackerEntry(listId, QStringLiteral("pat_pendmove")), 0));
+        QCOMPARE(keyring.fake.items.size(), 1);
+        // The wallet is locked and the prompt dismissed while the list is removed.
+        keyring.fake.lockedPaths.insert(keyring.fake.items.firstKey());
+        keyring.fake.unlockNeedsPrompt = true;
+        keyring.fake.promptDismisses = true;
+        store.resetPromptState();
+        QVERIFY(db.removeList(listId));
+        db.close();
+        QCOMPARE(keyring.fake.items.size(), 1);
+        QVERIFY(fileContents(credsPath).contains("pending_deletions"));
+
+        QVERIFY(QFile::rename(oldPath, newPath));  // moved outside the app
+        keyring.fake.lockedPaths.clear();
+        keyring.fake.unlockNeedsPrompt = false;
+        keyring.fake.promptDismisses = false;
+        store.resetPromptState();
+        QVERIFY(db.initialize(newPath));
+        QCOMPARE(db.loadLists().size(), 0);
+        db.close();
+
+        QCOMPARE(keyring.fake.items.size(), 0);
+        QVERIFY2(!fileContents(credsPath).contains("pending_deletions"), fileContents(credsPath).constData());
+    }
+
     // ListManagerModel loads in AppController's constructor, before the main window exists. It waited
     // there for the wallet password (up to 30 s + 120 s in a nested event loop), so the app showed no
     // window, or a frozen one, until the dialog was answered (KB-155). Lists must load at once and get

@@ -119,6 +119,7 @@ private:
     bool storeInKeyring(const QString& listId, const QString& token);
     QString loadFromKeyring(const QString& listId);
     bool deleteFromKeyring(const QString& listId);
+    bool deleteFromKeyring(const QString& listId, const QString& dbScope);
 
     // Tokens of this list left under another database path: no db_path (unreleased builds before tokens
     // were scoped) or a database file that no longer exists (renamed or moved outside the app). A path
