@@ -201,7 +201,10 @@ AppController::AppController(const QString& logFilePath, const QString& customDb
         });
     }
 
-    connect(&m_externalChangeTimer, &QTimer::timeout, this, &AppController::checkForExternalChanges);
+    connect(&m_externalChangeTimer, &QTimer::timeout, this, [this]() {
+        checkForExternalChanges();
+        followCurrentDate(QDate::currentDate());
+    });
     if (!QStandardPaths::isTestModeEnabled()) {
         m_externalChangeTimer.start(2000);
     }
@@ -1391,6 +1394,12 @@ void AppController::openUrlExternally(const QUrl& url) {
         QProcess::startDetached(QStringLiteral("xdg-open"), {url.toString()});
     }
     m_issueTracker.setStatusMessage(tr("Opening %1 in browser...").arg(url.toString()));
+}
+
+void AppController::followCurrentDate(const QDate& today) {
+    // The proxies cache which rows pass "today"/"overdue"/"week"; pinning the date re-filters them when it changes.
+    m_todoProxy.setReferenceDate(today);
+    m_doneProxy.setReferenceDate(today);
 }
 
 void AppController::checkDueReminders() {

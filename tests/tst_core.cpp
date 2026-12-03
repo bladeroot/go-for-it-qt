@@ -3532,6 +3532,30 @@ private slots:
     // Changes committed by another process (PRAGMA data_version) are picked up now: changed tasks are updated
     // in place (no model reset, so scrolling, editing and the active task stay), new or removed tasks reload
     // the list, and the lists are reloaded only when they changed themselves.
+    // The "today"/"overdue" filters were evaluated once: a task due tomorrow stayed hidden under "today" after
+    // midnight, and one due today did not move to "overdue", until the filter or the list was changed by hand.
+    void testDueFiltersFollowTheDateAtMidnight() {
+        const QString dbPath = m_testSandbox.filePath(QStringLiteral("due_midnight.db"));
+        QFile::remove(dbPath);
+        AppController ctrl(QString(), dbPath);
+        const QString listId = ctrl.listManager()->addList(QStringLiteral("Due"));
+        ctrl.selectListById(listId);
+        while (ctrl.todoProxyModel()->rowCount() > 0) QVERIFY(ctrl.removeTask(false, 0));
+        const QDate evening(2030, 1, 1);
+        ctrl.addNewTask(QStringLiteral("call back due:%1").arg(evening.addDays(1).toString(Qt::ISODate)));
+        auto* proxy = ctrl.todoProxyModel();
+        ctrl.followCurrentDate(evening);
+        proxy->setDueFilter(QStringLiteral("today"));
+        QCOMPARE(proxy->rowCount(), 0);
+
+        ctrl.followCurrentDate(evening.addDays(1));  // midnight
+        QCOMPARE(proxy->rowCount(), 1);
+        proxy->setDueFilter(QStringLiteral("overdue"));
+        QCOMPARE(proxy->rowCount(), 0);
+        ctrl.followCurrentDate(evening.addDays(2));
+        QCOMPARE(proxy->rowCount(), 1);
+    }
+
     void testChangesFromAnotherProcessAreShown() {
         const QString dbPath = m_testSandbox.filePath(QStringLiteral("external_changes.db"));
         QFile::remove(dbPath);

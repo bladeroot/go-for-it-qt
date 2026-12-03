@@ -168,6 +168,9 @@ public:
     // The GUI and the TUI may run on one database: shows what the other process committed since the last
     // check (polled every 2 s). Returns true if anything was reloaded.
     bool checkForExternalChanges();
+    // Re-evaluates the due filters for `today` (called with the current date every 2 s, so the "today" and
+    // "overdue" filters move on at midnight and after a suspend).
+    void followCurrentDate(const QDate& today);
     Q_INVOKABLE void reloadTranslations();
     [[nodiscard]] QVariantList availableLanguages() const;
     [[nodiscard]] QStringList availableLanguageCodes() const;
