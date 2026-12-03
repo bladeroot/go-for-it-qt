@@ -264,6 +264,7 @@ void TuiApp::handleStatusPickerKey(const QByteArray& seq) {
     else if (seq == "3" || seq == "p") targetStatus = QStringLiteral("paused");
     else if (seq == "4" || seq == "d") targetStatus = QStringLiteral("done");
     else if (seq == "5" || seq == "c") targetStatus = QStringLiteral("canceled");
+    else if (seq == "6" || seq == "r") targetStatus = QStringLiteral("review");
 
     if (!targetStatus.isEmpty()) {
         m_mode = Mode::Normal;
@@ -691,7 +692,7 @@ void TuiApp::render() {
         out += m_inputLine.render(tr("Enter value: "), FG_YELLOW, isPassword);
     } else if (m_mode == Mode::StatusPicker) {
         out += FG_YELLOW + ESC_BOLD
-            + tr("Set status: [1/t] To-Do  [2/i] In Progress  [3/p] Paused  [4/d] Done  [5/c] Canceled  [Esc] Cancel")
+            + tr("Set status: [1/t] To-Do  [2/i] In Progress  [3/p] Paused  [4/d] Done  [5/c] Canceled  [6/r] In Review  [Esc] Cancel")
             + ESC_RESET + QStringLiteral("\033[K");
     } else {
         out += FG_GRAY + truncateVisible(sanitizeTerminalText(m_statusMessage), cols - 1) + ESC_RESET + QStringLiteral("\033[K");

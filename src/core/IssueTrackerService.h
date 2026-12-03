@@ -6,6 +6,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkRequest>
 #include <QJsonObject>
+#include <QJsonArray>
 #include <QObject>
 #include <QVariantList>
 #include <QVariantMap>
@@ -123,6 +124,9 @@ public:
     static quint8 mapRemotePriorityToLocal(const QString& remotePriority,
                                            const QVariantMap& customMapping = {});
     static QVariantList parseJiraPrioritiesJson(const QByteArray& jsonBytes, const QVariantMap& existingMapping = {});
+    // The transition id from a Jira /transitions answer for closing (done) or reopening the issue with
+    // the given local status; empty when none fits.
+    static QString pickJiraTransition(const QJsonArray& transitions, bool done, const QString& localStatus);
     static QVariantList parseRedminePrioritiesJson(const QByteArray& jsonBytes, const QVariantMap& existingMapping = {});
 
 signals:

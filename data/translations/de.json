@@ -653,5 +653,8 @@
   "📋 ACTIVE TASKS WORKED": "📋 BEARBEITETE AKTIVE AUFGABEN",
   "Waiting for the keyring to be unlocked...": "Warten auf das Entsperren des Schlüsselbunds...",
   "cannot translate old Todoist ids (%1)": "alte Todoist-IDs konnten nicht umgewandelt werden (%1)",
-  "database error": "Datenbankfehler"
+  "database error": "Datenbankfehler",
+  "In Review": "Im Review",
+  "Set status: [1/t] To-Do  [2/i] In Progress  [3/p] Paused  [4/d] Done  [5/c] Canceled  [6/r] In Review  [Esc] Cancel": "Status festlegen: [1/t] Offen  [2/i] In Arbeit  [3/p] Pausiert  [4/d] Erledigt  [5/c] Abgebrochen  [6/r] Im Review  [Esc] Abbrechen",
+  "  s                                 Open Status Picker (1:To-Do, 2:In Progress, 3:Paused, 4:Done, 5:Canceled, 6:In Review)": "  s                                 Status-Auswahl öffnen (1:Offen, 2:In Arbeit, 3:Pausiert, 4:Erledigt, 5:Abgebrochen, 6:Im Review)"
 }

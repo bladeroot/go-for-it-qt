@@ -130,7 +130,7 @@ Item {
             }
         }
 
-        // Sub-status filter bar (To-Do / In Progress / Paused OR Done / Canceled)
+        // Sub-status filter bar (To-Do / In Progress / In Review / Paused OR Done / Canceled)
         TabBar {
             id: statusSubBar
             Layout.fillWidth: true
@@ -138,7 +138,7 @@ Item {
             onCurrentIndexChanged: {
                 if (!listRoot.proxyModel) return
                 if (!listRoot.isDoneList) {
-                    const activeStatuses = ["", "todo", "in_progress", "paused"]
+                    const activeStatuses = ["", "todo", "in_progress", "review", "paused"]
                     listRoot.proxyModel.statusFilter = activeStatuses[currentIndex] || ""
                 } else {
                     const closedStatuses = ["", "done", "canceled"]
@@ -149,7 +149,7 @@ Item {
             Repeater {
                 model: listRoot.isDoneList
                     ? [qsTr("All"), qsTr("Done"), qsTr("Canceled / Rejected")]
-                    : [qsTr("All"), qsTr("To-Do"), qsTr("In Progress"), qsTr("Paused")]
+                    : [qsTr("All"), qsTr("To-Do"), qsTr("In Progress"), qsTr("In Review"), qsTr("Paused")]
 
                 TabButton {
                     required property string modelData

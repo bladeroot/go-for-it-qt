@@ -2097,6 +2097,52 @@ private slots:
     }
 
 
+    // Local status "review": the work is done and waits for review or testing. It stays open (To-Do list,
+    // not Done), is the default for review/testing tracker statuses, and reopening a task as "review"
+    // picks a review transition in Jira rather than the first "in progress" one.
+    void testReviewStatusStaysOpenAndMapsReviewStatuses() {
+        QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("Under review"), QStringLiteral("indeterminate")), QStringLiteral("review"));
+        QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("Code Review")), QStringLiteral("review"));
+        QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("In Testing"), QStringLiteral("done")), QStringLiteral("review"));
+        QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("Ready for Testing")), QStringLiteral("review"));
+        QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("QA")), QStringLiteral("review"));
+        QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("In Progress"), QStringLiteral("indeterminate")), QStringLiteral("in_progress"));
+        QCOMPARE(IssueTrackerService::mapRemoteStatusToLocal(QStringLiteral("Waiting for review")), QStringLiteral("paused"));
+        QVERIFY(!TxtTask::isClosedStatus(QStringLiteral("review")));
+
+        DatabaseManager& db = DatabaseManager::instance();
+        QVERIFY(db.initialize(m_testSandbox.filePath(QStringLiteral("review_status.db"))));
+        TodoListEntry entry;
+        entry.id = QStringLiteral("review_jira");
+        entry.name = QStringLiteral("Review Jira");
+        entry.provider = QStringLiteral("Jira");
+        entry.jiraUrl = QStringLiteral("https://example.invalid");
+        entry.statusMapping = QVariantMap{{QStringLiteral("Under review"), QStringLiteral("review")}};
+        QVERIFY(db.saveList(entry, 0));
+        RemoteIssueItem item;
+        item.key = QStringLiteral("RV-1");
+        item.description = QStringLiteral("RV-1 Ship it @Under_review");
+        item.remoteStatus = QStringLiteral("Under review");
+        item.remoteStatusCategory = QStringLiteral("done");
+        IssueTrackerService svc;
+        svc.processSyncedItems(entry, {item}, QStringLiteral("Jira"), false, false, false);
+        const auto open = db.loadTasks(entry.id, false);
+        QCOMPARE(open.size(), 1);
+        QCOMPARE(open.first().status(), QStringLiteral("review"));
+        QVERIFY(db.loadTasks(entry.id, true).isEmpty());
+
+        const QJsonArray transitions = QJsonDocument::fromJson(R"([
+            {"id": "11", "to": {"name": "In Progress", "statusCategory": {"key": "indeterminate"}}},
+            {"id": "21", "to": {"name": "Under review", "statusCategory": {"key": "indeterminate"}}},
+            {"id": "31", "to": {"name": "Done", "statusCategory": {"key": "done"}}},
+            {"id": "41", "to": {"name": "To Do", "statusCategory": {"key": "new"}}}
+        ])").array();
+        QCOMPARE(IssueTrackerService::pickJiraTransition(transitions, false, QStringLiteral("review")), QStringLiteral("21"));
+        QCOMPARE(IssueTrackerService::pickJiraTransition(transitions, false, QStringLiteral("in_progress")), QStringLiteral("11"));
+        QCOMPARE(IssueTrackerService::pickJiraTransition(transitions, false, QStringLiteral("todo")), QStringLiteral("41"));
+        QCOMPARE(IssueTrackerService::pickJiraTransition(transitions, true, QStringLiteral("done")), QStringLiteral("31"));
+    }
+
     // KB-161: a CalDAV REPORT answer is XML, and the iCalendar text inside <calendar-data> is XML-escaped.
     // Nextcloud (Sabre/DAV) writes every CR as "&#13;" and "&", "<", ">" as entities. Parsing the raw
     // bytes put "&#13;" into every UID (so each sync closed the stored task and created a new one) and

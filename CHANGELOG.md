@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Task status "In Review" for work waiting for review or testing: such tasks stay in the To-Do list with their own badge and filter tab instead of going to Done. Tracker statuses with "review", "testing" or "QA" in the name map to it by default; lists with an explicit mapping (e.g. "Under review" → Done) keep it until changed in the list settings. In the TUI the status picker sets it with 6 or r.
+
 ### Fixed
 - Two Todoist sync error messages are translated (KB-160).
 - Nextcloud: task titles no longer show `&amp;` or `&#13;`, and closing, describing or commenting a task reaches the server again; existing tasks keep their timers (KB-161).

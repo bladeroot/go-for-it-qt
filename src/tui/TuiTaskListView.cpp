@@ -484,7 +484,7 @@ QString TuiTaskListView::renderHelp(int bodyRows, int cols) const {
         tr("  J / K (Shift+j / Shift+k)         Move selected task down / up in order"),
         tr("  h / l or 1..6 or gt / gT          Switch status tab (All Open, To-Do, In Progress, Paused, Done, Canceled)"),
         tr("  Space or x                        Toggle task Done / To-Do"),
-        tr("  s                                 Open Status Picker (1:To-Do, 2:In Progress, 3:Paused, 4:Done, 5:Canceled)"),
+        tr("  s                                 Open Status Picker (1:To-Do, 2:In Progress, 3:Paused, 4:Done, 5:Canceled, 6:In Review)"),
         tr("  o / a                             Add new task (INSERT mode)"),
         tr("  i / e / cw                        Edit selected task title inline"),
         tr("  E (Shift+e) / C (Shift+c)         Edit task description (E) or Add comment (C) in Vim & sync to Jira/YouTrack"),
@@ -564,6 +564,9 @@ QString TuiTaskListView::renderTaskList(int bodyRows, int cols) {
         if (status == QStringLiteral("in_progress")) {
             statusBadge = QStringLiteral("[▶]");
             statusColor = FG_CYAN;
+        } else if (status == QStringLiteral("review")) {
+            statusBadge = QStringLiteral("[?]");
+            statusColor = FG_PURPLE;
         } else if (status == QStringLiteral("paused")) {
             statusBadge = QStringLiteral("[=]");
             statusColor = FG_YELLOW;

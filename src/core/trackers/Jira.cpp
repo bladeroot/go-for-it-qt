@@ -414,6 +414,41 @@ QVariantList IssueTrackerService::parseJiraPrioritiesJson(const QByteArray& json
     return result;
 }
 
+QString IssueTrackerService::pickJiraTransition(const QJsonArray& transitions, bool done, const QString& localStatus) {
+    // Closing goes to the "done" category; reopening to "To Do" ("new"), or "In Progress"
+    // ("indeterminate") for in_progress, or a review status for review. A review status is found by
+    // name first, because Jira files review and in-progress statuses under the same category. Otherwise
+    // category matches win over name matches, and there is deliberately no fallback to another category.
+    const bool review = !done && localStatus == QStringLiteral("review");
+    const QString wantedCategory = done ? QStringLiteral("done")
+        : ((localStatus == QStringLiteral("in_progress") || review) ? QStringLiteral("indeterminate") : QStringLiteral("new"));
+    const auto targetName = [](const QJsonValue& val) {
+        return val.toObject().value(QStringLiteral("to")).toObject().value(QStringLiteral("name")).toString().toLower();
+    };
+    const auto idOf = [](const QJsonValue& val) { return val.toObject().value(QStringLiteral("id")).toString(); };
+
+    if (review) {
+        for (const QJsonValue& val : transitions) {
+            const QString name = targetName(val);
+            if (name.contains(QStringLiteral("review")) || name.contains(QStringLiteral("testing"))) return idOf(val);
+        }
+    }
+    for (const QJsonValue& val : transitions) {
+        const QString catKey = val.toObject().value(QStringLiteral("to")).toObject().value(QStringLiteral("statusCategory"))
+                                   .toObject().value(QStringLiteral("key")).toString().toLower();
+        if (catKey == wantedCategory) return idOf(val);
+    }
+    const QStringList toNames = done
+        ? QStringList{QStringLiteral("done"), QStringLiteral("closed"), QStringLiteral("resolved")}
+        : (wantedCategory == QStringLiteral("indeterminate")
+               ? QStringList{QStringLiteral("in progress")}
+               : QStringList{QStringLiteral("to do"), QStringLiteral("open"), QStringLiteral("reopened"), QStringLiteral("backlog")});
+    for (const QJsonValue& val : transitions) {
+        if (toNames.contains(targetName(val))) return idOf(val);
+    }
+    return {};
+}
+
 struct IssueTrackerService::JiraSyncState {
     QVector<RemoteIssueItem> allItems;
     int startAt = 0;
@@ -826,39 +861,9 @@ void IssueTrackerService::updateJiraStatusRemote(const TodoListEntry& listEntry,
             return;
         }
 
-        // Reopening goes to the "To Do" category (or "In Progress" when the local status is
-        // in_progress); completing goes to the "done" category. Category matches win over
-        // name matches, and there is deliberately no fallback to another category.
-        const QString wantedCategory = done ? QStringLiteral("done")
-            : (localStatus == QStringLiteral("in_progress") ? QStringLiteral("indeterminate") : QStringLiteral("new"));
-        const QStringList toNames = done
-            ? QStringList{QStringLiteral("done"), QStringLiteral("closed"), QStringLiteral("resolved")}
-            : (wantedCategory == QStringLiteral("indeterminate")
-                   ? QStringList{QStringLiteral("in progress")}
-                   : QStringList{QStringLiteral("to do"), QStringLiteral("open"), QStringLiteral("reopened"), QStringLiteral("backlog")});
-
         const QJsonArray transitions = QJsonDocument::fromJson(reply->readAll()).object()
                                            .value(QStringLiteral("transitions")).toArray();
-        QString selectedTransitionId;
-        for (const QJsonValue& val : transitions) {
-            const QJsonObject toObj = val.toObject().value(QStringLiteral("to")).toObject();
-            const QString catKey = toObj.value(QStringLiteral("statusCategory")).toObject()
-                                       .value(QStringLiteral("key")).toString().toLower();
-            if (catKey == wantedCategory) {
-                selectedTransitionId = val.toObject().value(QStringLiteral("id")).toString();
-                break;
-            }
-        }
-        if (selectedTransitionId.isEmpty()) {
-            for (const QJsonValue& val : transitions) {
-                const QString toName = val.toObject().value(QStringLiteral("to")).toObject()
-                                           .value(QStringLiteral("name")).toString().toLower();
-                if (toNames.contains(toName)) {
-                    selectedTransitionId = val.toObject().value(QStringLiteral("id")).toString();
-                    break;
-                }
-            }
-        }
+        const QString selectedTransitionId = pickJiraTransition(transitions, done, localStatus);
         if (selectedTransitionId.isEmpty()) {
             fail(tr("No matching Jira transition to update status of %1; status was not changed on %2.")
                      .arg(issueKey, listEntry.provider));

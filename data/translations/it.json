@@ -653,5 +653,8 @@
   "📋 ACTIVE TASKS WORKED": "📋 ATTIVITÀ ATTIVE LAVORATE",
   "Waiting for the keyring to be unlocked...": "In attesa dello sblocco del portachiavi...",
   "cannot translate old Todoist ids (%1)": "impossibile convertire i vecchi ID di Todoist (%1)",
-  "database error": "errore del database"
+  "database error": "errore del database",
+  "In Review": "In revisione",
+  "Set status: [1/t] To-Do  [2/i] In Progress  [3/p] Paused  [4/d] Done  [5/c] Canceled  [6/r] In Review  [Esc] Cancel": "Imposta stato: [1/t] Da fare  [2/i] In corso  [3/p] In pausa  [4/d] Fatto  [5/c] Annullato  [6/r] In revisione  [Esc] Annulla",
+  "  s                                 Open Status Picker (1:To-Do, 2:In Progress, 3:Paused, 4:Done, 5:Canceled, 6:In Review)": "  s                                 Apri selettore stato (1:Da fare, 2:In corso, 3:In pausa, 4:Fatto, 5:Annullato, 6:In revisione)"
 }

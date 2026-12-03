@@ -31,6 +31,7 @@ Dialog {
     readonly property var localStatusOptions: [
         { id: "todo", label: qsTr("To-Do") },
         { id: "in_progress", label: qsTr("In Progress") },
+        { id: "review", label: qsTr("In Review") },
         { id: "paused", label: qsTr("Paused") },
         { id: "done", label: qsTr("Done") },
         { id: "canceled", label: qsTr("Canceled / Rejected") }

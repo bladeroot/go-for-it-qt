@@ -69,6 +69,7 @@ ItemDelegate {
 
     function statusShortLabel(st) {
         if (st === "in_progress") return qsTr("In Progress")
+        if (st === "review") return qsTr("In Review")
         if (st === "paused") return qsTr("Paused")
         if (st === "done") return qsTr("Done")
         if (st === "canceled") return qsTr("Canceled")
@@ -77,6 +78,7 @@ ItemDelegate {
 
     function statusBadgeColor(st) {
         if (st === "in_progress") return "#2980b9"
+        if (st === "review") return "#8e44ad"
         if (st === "paused") return "#d35400"
         if (st === "done") return "#27ae60"
         if (st === "canceled") return "#7f8c8d"
@@ -313,6 +315,10 @@ ItemDelegate {
                 MenuItem {
                     text: qsTr("In Progress")
                     onTriggered: Qt.callLater(function() { app.changeTaskStatus(rowDelegate.isDoneList, rowDelegate.index, "in_progress") })
+                }
+                MenuItem {
+                    text: qsTr("In Review")
+                    onTriggered: Qt.callLater(function() { app.changeTaskStatus(rowDelegate.isDoneList, rowDelegate.index, "review") })
                 }
                 MenuItem {
                     text: qsTr("Paused")

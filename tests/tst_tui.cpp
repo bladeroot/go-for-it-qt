@@ -108,6 +108,49 @@ private slots:
         QCOMPARE(proxy->data(after, TaskStoreModel::DurationRole).toUInt(), 1800u);
     }
 
+    // Status "review" (waiting for review/testing): the TUI status picker sets it with 6 or r, and the
+    // task stays in the open list.
+    void testTuiStatusPickerSetsReviewAndKeepsTaskOpen() {
+        AppController ctrl(QString(), m_testSandbox.filePath(QStringLiteral("review_tui.db")));
+        const QString listId = ctrl.listManager()->addList(QStringLiteral("Review"));
+        ctrl.selectListById(listId);
+        while (ctrl.todoProxyModel()->rowCount() > 0) QVERIFY(ctrl.removeTask(false, 0));
+        ctrl.addNewTask(QStringLiteral("review me"));
+        QCOMPARE(ctrl.todoProxyModel()->rowCount(), 1);
+
+        int fds[2];
+        QCOMPARE(::pipe(fds), 0);
+        const int savedStdin = ::dup(STDIN_FILENO);
+        const int savedStdout = ::dup(STDOUT_FILENO);
+        const int devNull = ::open("/dev/null", O_WRONLY);
+        QVERIFY(savedStdin >= 0 && savedStdout >= 0 && devNull >= 0);
+        ::dup2(fds[0], STDIN_FILENO);
+        ::dup2(devNull, STDOUT_FILENO);
+        {
+            TuiApp tui(&ctrl);
+            auto feed = [&](const QByteArray& bytes) {
+                QCOMPARE(::write(fds[1], bytes.constData(), static_cast<size_t>(bytes.size())),
+                         static_cast<ssize_t>(bytes.size()));
+                QMetaObject::invokeMethod(&tui, "onStdinActivated", Qt::DirectConnection);
+            };
+            feed("s");
+            feed("r");
+        }
+        std::fflush(stdout);
+        ::dup2(savedStdin, STDIN_FILENO);
+        ::dup2(savedStdout, STDOUT_FILENO);
+        ::close(savedStdin);
+        ::close(savedStdout);
+        ::close(devNull);
+        ::close(fds[0]);
+        ::close(fds[1]);
+
+        QCOMPARE(ctrl.todoProxyModel()->rowCount(), 1);
+        QCOMPARE(ctrl.todoProxyModel()->data(ctrl.todoProxyModel()->index(0, 0), TaskStoreModel::StatusRole).toString(),
+                 QStringLiteral("review"));
+        QCOMPARE(ctrl.doneProxyModel()->rowCount(), 0);
+    }
+
     // KB-39: TuiApp::onStdinActivated reads stdin in 128-byte chunks and decodes each
     // chunk on its own, then feeds the text to the key handlers one QChar at a time:
     //  - a multi-byte UTF-8 character split across two reads (pasting a longer Cyrillic

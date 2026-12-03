@@ -72,17 +72,23 @@ QString IssueTrackerService::mapRemoteStatusToLocal(const QString& remoteStatus,
         return QStringLiteral("paused");
     }
 
-    // 3. Check In Progress / Active / Review / Testing keywords
+    // 3. Review / Testing: the work is done and waits for someone else. It stays open (not Done),
+    // whatever category the tracker puts it in.
+    if (tokens.contains(QStringLiteral("review")) || tokens.contains(QStringLiteral("reviewing"))
+        || tokens.contains(QStringLiteral("testing")) || tokens.contains(QStringLiteral("qa"))
+        || tokens.contains(QStringLiteral("verification")) || s.contains(QStringLiteral("перевірц"))) {
+        return QStringLiteral("review");
+    }
+
+    // 4. Check In Progress / Active keywords
     if (cat == QStringLiteral("indeterminate") || cat == QStringLiteral("in_progress")
         || tokens.contains(QStringLiteral("progress"))
-        || tokens.contains(QStringLiteral("review")) || tokens.contains(QStringLiteral("reviewing"))
         || tokens.contains(QStringLiteral("active")) || tokens.contains(QStringLiteral("working"))
-        || tokens.contains(QStringLiteral("testing")) || tokens.contains(QStringLiteral("qa"))
-        || tokens.contains(QStringLiteral("verification")) || s.contains(QStringLiteral("робот"))) {
+        || s.contains(QStringLiteral("робот"))) {
         return QStringLiteral("in_progress");
     }
 
-    // 4. Check Done / Resolved / Closed / Verified / Merged
+    // 5. Check Done / Resolved / Closed / Verified / Merged
     if (cat == QStringLiteral("done") || cat == QStringLiteral("resolved") || cat == QStringLiteral("closed")
         || tokens.contains(QStringLiteral("done")) || tokens.contains(QStringLiteral("resolved"))
         || tokens.contains(QStringLiteral("closed")) || tokens.contains(QStringLiteral("close"))
