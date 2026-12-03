@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Task status "In Review" for work waiting for review or testing: such tasks stay in the To-Do list with their own badge and filter tab instead of going to Done. Tracker statuses with "review", "testing" or "QA" in the name map to it by default; lists with an explicit mapping (e.g. "Under review" → Done) keep it until changed in the list settings. In the TUI the status picker sets it with 6 or r.
 
 ### Fixed
-- Worklogs that could not be posted (offline, server error) are posted again after the next successful sync of their list, also after a restart (KB-163).
+- Status changes, descriptions and comments for a tracker are kept until the tracker accepts them and sent again after the next successful sync, also after a restart; a status change waiting to be sent is no longer undone by syncing (KB-164).
+- Worklogs that could not be posted (offline, server error) are posted again after the next successful sync of their list, also after a restart; with the GUI and the TUI open at once they are posted only once (KB-163).
 - Two Todoist sync error messages are translated (KB-160).
 - Closing the terminal running the TUI, logging out or `kill` no longer loses a running timer session: it is logged (and its worklog posted) like on a normal quit, and the terminal is restored (KB-162).
 - Nextcloud: task titles no longer show `&amp;` or `&#13;`, and closing, describing or commenting a task reaches the server again; existing tasks keep their timers (KB-161).
