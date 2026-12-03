@@ -161,6 +161,9 @@ public:
     Q_INVOKABLE void checkDueReminders();
     // checkDueReminders() as of `today`: each (task, due date, overdue/due-today) is reminded once per day.
     void checkDueRemindersOn(const QDate& today);
+    // The GUI and the TUI may run on one database: shows what the other process committed since the last
+    // check (polled every 2 s). Returns true if anything was reloaded.
+    bool checkForExternalChanges();
     Q_INVOKABLE void reloadTranslations();
     [[nodiscard]] QVariantList availableLanguages() const;
     [[nodiscard]] QStringList availableLanguageCodes() const;
@@ -215,6 +218,9 @@ private:
     DesktopIntegration m_desktopIntegration;
     QTimer m_autoSyncTimer;
     QTimer m_dueReminderTimer;
+    QTimer m_externalChangeTimer;
+    qint64 m_lastDataVersion = -1;
+    QString m_listsSignature;
     QSet<qint64> m_retriedWorklogIds;  // activity_log ids posted (or retried) during this run
     QSet<QString> m_notifiedDueReminders;  // "<task id>|<due date>|<kind>" reminded on m_dueRemindersDay
     QDate m_dueRemindersDay;

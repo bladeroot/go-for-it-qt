@@ -66,6 +66,13 @@ public:
     qint64 insertTask(const QString& listId, const TxtTask& task, int sortOrder);
     qint64 insertTaskOnTopAndReorder(const QString& listId, const TxtTask& task, const QVector<TxtTask>& existingTasks);
     bool updateTask(const TxtTask& task);
+    // PRAGMA data_version: changes when another connection (the GUI or the TUI in another process) commits.
+    [[nodiscard]] qint64 dataVersion() const;
+    // A digest of the lists table, to tell whether another process changed the lists themselves.
+    [[nodiscard]] QString listsSignature() const;
+    bool updateTaskFields(const TxtTask& task, unsigned fields);
+    // Appends a comment to the comments stored in the database; returns the new list, or nothing on error.
+    std::optional<QVariantList> appendTaskComment(qint64 taskId, const QVariantMap& comment);
     bool markTaskViewed(qint64 taskId, bool viewed = true);
     bool updateTaskDoneAndOrder(const TxtTask& task, int sortOrder);
     bool moveTaskDoneAndReorder(const TxtTask& task, int newOrder, const QMap<QString, QVector<TxtTask>>& remainingPerList, bool remainingDone);

@@ -4,6 +4,7 @@
 #include <QAbstractListModel>
 #include <QVector>
 #include <functional>
+#include <optional>
 
 namespace gofi {
 
@@ -55,16 +56,23 @@ public:
     void appendTask(const TxtTask& task);
     void prependTask(const TxtTask& task);
     void setTasks(QVector<TxtTask> tasks);
+    // Like setTasks, but when the same tasks come in the same order only the changed rows are updated
+    // (no model reset: views keep their scroll position and editors). Returns true if anything changed.
+    bool mergeTasks(QVector<TxtTask> tasks);
     void clear();
     void sortTasks();
 
     using ToggleDoneHandler = std::function<bool(int row, const TxtTask& task)>;
-    using UpdateTaskHandler = std::function<bool(int row, const TxtTask& task)>;
+    // `fields`: TaskField flags of what changed.
+    using UpdateTaskHandler = std::function<bool(int row, const TxtTask& task, unsigned fields)>;
+    // Stores a new comment and returns the task's comments as stored (other processes may have added some).
+    using AppendCommentHandler = std::function<std::optional<QVariantList>(int row, const TxtTask& task, const QVariantMap& comment)>;
     using UpdateTaskTimerHandler = std::function<bool(int row, const TxtTask& task)>;
     using RemoveTaskHandler = std::function<bool(int row, qint64 taskId)>;
 
     void setToggleDoneHandler(ToggleDoneHandler handler) { m_toggleDoneHandler = std::move(handler); }
     void setUpdateTaskHandler(UpdateTaskHandler handler) { m_updateTaskHandler = std::move(handler); }
+    void setAppendCommentHandler(AppendCommentHandler handler) { m_appendCommentHandler = std::move(handler); }
     void setUpdateTaskTimerHandler(UpdateTaskTimerHandler handler) { m_updateTaskTimerHandler = std::move(handler); }
     void setRemoveTaskHandler(RemoveTaskHandler handler) { m_removeTaskHandler = std::move(handler); }
 
@@ -98,6 +106,7 @@ private:
     bool m_doneByDefault = false;
     ToggleDoneHandler m_toggleDoneHandler;
     UpdateTaskHandler m_updateTaskHandler;
+    AppendCommentHandler m_appendCommentHandler;
     UpdateTaskTimerHandler m_updateTaskTimerHandler;
     RemoveTaskHandler m_removeTaskHandler;
 };

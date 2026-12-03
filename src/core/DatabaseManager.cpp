@@ -268,8 +268,36 @@ qint64 DatabaseManager::insertTaskOnTopAndReorder(const QString& listId, const T
     return m_taskRepo.insertTaskOnTopAndReorder(listId, task, existingTasks);
 }
 
+qint64 DatabaseManager::dataVersion() const {
+    if (!isOpen()) return -1;
+    QSqlQuery q(db());
+    return (q.exec(QStringLiteral("PRAGMA data_version")) && q.next()) ? q.value(0).toLongLong() : -1;
+}
+
+QString DatabaseManager::listsSignature() const {
+    if (!isOpen()) return {};
+    QSqlQuery q(db());
+    if (!q.exec(QStringLiteral(
+            "SELECT group_concat(id || '|' || name || '|' || provider || '|' || sort_order || '|' || jira_url || '|' "
+            "|| jira_user || '|' || jira_jql || '|' || auto_worklog || '|' || sync_status_to_remote || '|' "
+            "|| status_mapping || '|' || priority_mapping || '|' || custom_schedule || '|' || reminder_time, char(10)) "
+            "FROM (SELECT * FROM lists ORDER BY sort_order, rowid)"))
+        || !q.next()) {
+        return {};
+    }
+    return q.value(0).toString();
+}
+
 bool DatabaseManager::updateTask(const TxtTask& task) {
     return m_taskRepo.updateTask(task);
+}
+
+bool DatabaseManager::updateTaskFields(const TxtTask& task, unsigned fields) {
+    return m_taskRepo.updateTaskFields(task, fields);
+}
+
+std::optional<QVariantList> DatabaseManager::appendTaskComment(qint64 taskId, const QVariantMap& comment) {
+    return m_taskRepo.appendTaskComment(taskId, comment);
 }
 
 bool DatabaseManager::markTaskViewed(qint64 taskId, bool viewed) {

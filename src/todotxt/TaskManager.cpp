@@ -15,12 +15,20 @@ TaskManager::TaskManager(QObject* parent)
         return toggleDoneTaskDone(row, task);
     });
 
-    m_todoStore.setUpdateTaskHandler([this](int row, const TxtTask& task) {
-        return updateTaskInDatabase(row, task);
+    m_todoStore.setUpdateTaskHandler([this](int row, const TxtTask& task, unsigned fields) {
+        return updateTaskInDatabase(row, task, fields);
     });
-    m_doneStore.setUpdateTaskHandler([this](int row, const TxtTask& task) {
-        return updateTaskInDatabase(row, task);
+    m_doneStore.setUpdateTaskHandler([this](int row, const TxtTask& task, unsigned fields) {
+        return updateTaskInDatabase(row, task, fields);
     });
+    const auto appendComment = [this](int, const TxtTask& task, const QVariantMap& comment) -> std::optional<QVariantList> {
+        if (task.id() < 0) return task.comments() + QVariantList{comment};
+        auto stored = DatabaseManager::instance().appendTaskComment(task.id(), comment);
+        if (!stored) emit errorOccurred(tr("Failed to update task in database."));
+        return stored;
+    };
+    m_todoStore.setAppendCommentHandler(appendComment);
+    m_doneStore.setAppendCommentHandler(appendComment);
 
     m_todoStore.setUpdateTaskTimerHandler([this](int row, const TxtTask& task) {
         return updateTaskTimerInDatabase(row, task);
@@ -191,7 +199,7 @@ bool TaskManager::setTaskStatus(bool fromDoneList, int sourceRow, const QString&
         return true;
     } else {
         task.setStatus(normNewStatus);
-        if (!DatabaseManager::instance().updateTask(task)) {
+        if (!DatabaseManager::instance().updateTaskFields(task, TaskField::Status)) {
             emit errorOccurred(tr("Failed to update task in database."));
             return false;
         }
@@ -217,6 +225,15 @@ void TaskManager::clearDoneList() {
 void TaskManager::sortTasks() {
     m_todoStore.sortTasks();
     m_doneStore.sortTasks();
+}
+
+bool TaskManager::mergeFromDatabase() {
+    if (m_listIds.isEmpty() && m_listId.isEmpty()) return false;
+    DatabaseManager& db = DatabaseManager::instance();
+    const QStringList queryIds = m_listIds.isEmpty() ? QStringList{m_listId} : m_listIds;
+    const bool todoChanged = m_todoStore.mergeTasks(db.loadTasks(queryIds, false));
+    const bool doneChanged = m_doneStore.mergeTasks(db.loadTasks(queryIds, true));
+    return todoChanged || doneChanged;
 }
 
 void TaskManager::refresh() {
@@ -292,12 +309,12 @@ bool TaskManager::toggleDoneTaskDone(int row, const TxtTask& task) {
     return true;
 }
 
-bool TaskManager::updateTaskInDatabase(int row, const TxtTask& task) {
+bool TaskManager::updateTaskInDatabase(int row, const TxtTask& task, unsigned fields) {
     Q_UNUSED(row)
     if (m_suppressStoreTaskUpdated) {
         return true;
     }
-    if (!DatabaseManager::instance().updateTask(task)) {
+    if (!DatabaseManager::instance().updateTaskFields(task, fields)) {
         emit errorOccurred(tr("Failed to update task in database."));
         loadFromDatabase(false);
         return false;

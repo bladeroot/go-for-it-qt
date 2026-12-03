@@ -7,6 +7,19 @@
 
 namespace gofi {
 
+// The columns a task save writes (TaskRepository::updateTaskFields). The GUI and the TUI may run on one
+// database, so a save writes only what changed instead of the whole row from a possibly stale copy.
+namespace TaskField {
+enum : unsigned {
+    Text = 1u << 0,      // description (with due date and tags) + priority + duration parsed from it
+    Status = 1u << 1,    // status, done, completion date
+    Details = 1u << 2,
+    Viewed = 1u << 3,
+    Priority = 1u << 4,
+    All = 0xFFFFu        // the whole row
+};
+}
+
 enum class TxtPartType {
     Word,
     Tag,

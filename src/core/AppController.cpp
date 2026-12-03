@@ -200,6 +200,11 @@ AppController::AppController(const QString& logFilePath, const QString& customDb
         });
     }
 
+    connect(&m_externalChangeTimer, &QTimer::timeout, this, &AppController::checkForExternalChanges);
+    if (!QStandardPaths::isTestModeEnabled()) {
+        m_externalChangeTimer.start(2000);
+    }
+
     const QString lastId = m_settings.lastLoadedListId();
     if (!lastId.isEmpty() && m_listManager.indexOfId(lastId) >= 0) {
         selectListById(lastId);
@@ -208,6 +213,42 @@ AppController::AppController(const QString& logFilePath, const QString& customDb
     } else {
         m_showingOverview = true;
     }
+    // Baseline for checkForExternalChanges(): only later commits of other processes count.
+    m_lastDataVersion = DatabaseManager::instance().dataVersion();
+    m_listsSignature = DatabaseManager::instance().listsSignature();
+}
+
+bool AppController::checkForExternalChanges() {
+    DatabaseManager& db = DatabaseManager::instance();
+    const qint64 version = db.dataVersion();
+    if (version < 0 || version == m_lastDataVersion) {
+        return false;
+    }
+    m_lastDataVersion = version;
+
+    bool reloaded = false;
+    // The lists only when they changed: reloading them also reads every token from the keyring.
+    const QString signature = db.listsSignature();
+    if (signature != m_listsSignature) {
+        m_listsSignature = signature;
+        m_listManager.reloadFromDatabase();
+        reloaded = true;
+        if (!m_isMultiListView && !m_currentListId.isEmpty() && m_listManager.indexOfId(m_currentListId) < 0) {
+            setShowingOverview(true);
+        }
+    }
+    if (m_taskManager.mergeFromDatabase()) {
+        reloaded = true;
+        if (m_activeTaskId >= 0) {
+            const int found = findActiveTodoRowById(m_activeTaskId);
+            if (found >= 0 && found != m_activeTodoRow) {
+                m_activeTodoRow = found;
+                emit activeTodoRowChanged();
+            }
+        }
+        syncActiveTaskToTimer();
+    }
+    return reloaded;
 }
 
 AppController::~AppController() {

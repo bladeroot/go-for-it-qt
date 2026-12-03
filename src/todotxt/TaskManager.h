@@ -36,6 +36,8 @@ public:
     void clearDoneList();
     void sortTasks();
     void refresh();
+    // Picks up what another process wrote; returns true if the shown tasks changed.
+    bool mergeFromDatabase();
 
 signals:
     void errorOccurred(const QString& message);
@@ -48,7 +50,7 @@ private slots:
 private:
     bool toggleTodoTaskDone(int row, const gofi::TxtTask& task);
     bool toggleDoneTaskDone(int row, const gofi::TxtTask& task);
-    bool updateTaskInDatabase(int row, const gofi::TxtTask& task);
+    bool updateTaskInDatabase(int row, const gofi::TxtTask& task, unsigned fields);
     bool updateTaskTimerInDatabase(int row, const gofi::TxtTask& task);
     bool deleteTaskFromDatabase(bool isDone, int row, qint64 taskId);
     void loadFromDatabase(bool addDefaultsIfEmpty);

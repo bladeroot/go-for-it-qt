@@ -303,6 +303,69 @@ bool TaskRepository::updateTask(const TxtTask& task) {
     return q.exec() && q.numRowsAffected() > 0;
 }
 
+bool TaskRepository::updateTaskFields(const TxtTask& task, unsigned fields) {
+    if (task.id() < 0) return false;
+    if (fields == TaskField::All) return updateTask(task);
+    QStringList sets;
+    QVariantMap values;
+    if (fields & TaskField::Text) {
+        sets << QStringLiteral("description = :description") << QStringLiteral("priority = :priority")
+             << QStringLiteral("duration_seconds = :duration_seconds");
+        values.insert(QStringLiteral(":description"), nonNullString(task.description()));
+        values.insert(QStringLiteral(":priority"), static_cast<int>(task.priority()));
+        values.insert(QStringLiteral(":duration_seconds"), task.duration());
+    }
+    if (fields & TaskField::Priority) {
+        if (!(fields & TaskField::Text)) sets << QStringLiteral("priority = :priority");
+        values.insert(QStringLiteral(":priority"), static_cast<int>(task.priority()));
+    }
+    if (fields & TaskField::Status) {
+        sets << QStringLiteral("done = :done") << QStringLiteral("status = :status")
+             << QStringLiteral("completion_date = :completion_date");
+        values.insert(QStringLiteral(":done"), task.isDone() ? 1 : 0);
+        values.insert(QStringLiteral(":status"), nonNullString(task.status()));
+        values.insert(QStringLiteral(":completion_date"),
+                      task.completionDate().isValid() ? task.completionDate().toString(Qt::ISODate) : QStringLiteral(""));
+    }
+    if (fields & TaskField::Details) {
+        sets << QStringLiteral("details = :details");
+        values.insert(QStringLiteral(":details"), nonNullString(task.details()));
+    }
+    if (fields & TaskField::Viewed) {
+        sets << QStringLiteral("is_viewed = :is_viewed");
+        values.insert(QStringLiteral(":is_viewed"), task.isViewed() ? 1 : 0);
+    }
+    if (sets.isEmpty()) return true;
+    QSqlQuery q(db());
+    q.prepare(QStringLiteral("UPDATE tasks SET %1 WHERE id = :id").arg(sets.join(QStringLiteral(", "))));
+    for (auto it = values.cbegin(); it != values.cend(); ++it) q.bindValue(it.key(), it.value());
+    q.bindValue(QStringLiteral(":id"), task.id());
+    return q.exec() && q.numRowsAffected() > 0;
+}
+
+std::optional<QVariantList> TaskRepository::appendTaskComment(qint64 taskId, const QVariantMap& comment) {
+    if (taskId < 0) return std::nullopt;
+    QSqlDatabase database = db();
+    if (!database.transaction()) return std::nullopt;
+    QSqlQuery q(database);
+    q.prepare(QStringLiteral("SELECT comments_json FROM tasks WHERE id = :id"));
+    q.bindValue(QStringLiteral(":id"), taskId);
+    if (!q.exec() || !q.next()) {
+        database.rollback();
+        return std::nullopt;
+    }
+    QVariantList comments = deserializeCommentsList(q.value(0).toString());
+    comments.append(comment);
+    q.prepare(QStringLiteral("UPDATE tasks SET comments_json = :c WHERE id = :id"));
+    q.bindValue(QStringLiteral(":c"), nonNullString(serializeCommentsList(comments)));
+    q.bindValue(QStringLiteral(":id"), taskId);
+    if (!q.exec() || !database.commit()) {
+        database.rollback();
+        return std::nullopt;
+    }
+    return comments;
+}
+
 bool TaskRepository::markTaskViewed(qint64 taskId, bool viewed) {
     if (taskId < 0) return false;
     QSqlQuery q(db());

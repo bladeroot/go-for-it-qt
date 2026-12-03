@@ -3483,6 +3483,107 @@ private slots:
                                                + missing.join(QStringLiteral(" | "))));
     }
 
+    // KB-165: GUI and TUI may run on one database. Saving a task wrote the whole row from the process's own
+    // (possibly stale) copy, so changing the priority in one process silently undid a title the other one had
+    // just saved, and adding a comment dropped a comment the other one had added. Only the changed fields
+    // are written now, and a comment is appended to what the database holds.
+    void testTaskSavesDoNotOverwriteChangesFromAnotherProcess() {
+        const QString dbPath = m_testSandbox.filePath(QStringLiteral("kb165_lost_update.db"));
+        QFile::remove(dbPath);
+        AppController ctrl(QString(), dbPath);
+        const QString listId = ctrl.listManager()->addList(QStringLiteral("KB165"));
+        ctrl.selectListById(listId);
+        while (ctrl.todoProxyModel()->rowCount() > 0) QVERIFY(ctrl.removeTask(false, 0));
+        ctrl.addNewTask(QStringLiteral("original title"));
+        QCOMPARE(ctrl.todoProxyModel()->rowCount(), 1);
+        const qint64 taskId = ctrl.getTaskIdAt(false, 0);
+
+        // The other process (its own connection) renames the task and adds a comment.
+        const QString conn = QStringLiteral("kb165_other_process");
+        {
+            QSqlDatabase other = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), conn);
+            other.setDatabaseName(dbPath);
+            QVERIFY(other.open());
+            QSqlQuery q(other);
+            q.prepare(QStringLiteral("UPDATE tasks SET description = 'renamed elsewhere', "
+                                     "comments_json = :c WHERE id = :id"));
+            q.bindValue(QStringLiteral(":c"), QStringLiteral("[{\"author\":\"TUI\",\"created\":\"2026-12-03 10:00\",\"body\":\"from the other process\"}]"));
+            q.bindValue(QStringLiteral(":id"), taskId);
+            QVERIFY(q.exec());
+        }
+        QSqlDatabase::removeDatabase(conn);
+
+        // This process still shows the old copy and changes other fields.
+        QVERIFY(ctrl.changeTaskPriority(false, 0, QStringLiteral("B")));
+        QVERIFY(ctrl.changeTaskStatus(false, 0, QStringLiteral("in_progress")));
+        QVERIFY(ctrl.addTaskComment(false, 0, QStringLiteral("from this process")));
+
+        const auto stored = DatabaseManager::instance().loadTask(taskId);
+        QVERIFY(stored.has_value());
+        QCOMPARE(stored->description(), QStringLiteral("renamed elsewhere"));
+        QCOMPARE(stored->priority(), static_cast<quint8>(1));
+        QCOMPARE(stored->status(), QStringLiteral("in_progress"));
+        QStringList bodies;
+        for (const QVariant& c : stored->comments()) bodies << c.toMap().value(QStringLiteral("body")).toString();
+        QCOMPARE(bodies, (QStringList{QStringLiteral("from the other process"), QStringLiteral("from this process")}));
+    }
+
+    // GUI and TUI on one database: each process showed its own copy until it reloaded the list by hand.
+    // Changes committed by another process (PRAGMA data_version) are picked up now: changed tasks are updated
+    // in place (no model reset, so scrolling, editing and the active task stay), new or removed tasks reload
+    // the list, and the lists are reloaded only when they changed themselves.
+    void testChangesFromAnotherProcessAreShown() {
+        const QString dbPath = m_testSandbox.filePath(QStringLiteral("external_changes.db"));
+        QFile::remove(dbPath);
+        AppController ctrl(QString(), dbPath);
+        const QString listId = ctrl.listManager()->addList(QStringLiteral("Shared"));
+        ctrl.selectListById(listId);
+        while (ctrl.todoProxyModel()->rowCount() > 0) QVERIFY(ctrl.removeTask(false, 0));
+        ctrl.addNewTask(QStringLiteral("first"));
+        ctrl.addNewTask(QStringLiteral("second"));
+        ctrl.setActiveTodoRow(0);
+        const qint64 activeId = ctrl.timer()->activeTaskId();
+        QVERIFY(activeId >= 0);
+        QVERIFY(!ctrl.checkForExternalChanges());  // nothing changed by anyone else
+
+        const QString conn = QStringLiteral("external_changes_other");
+        auto otherProcess = [&](const QString& sql) {
+            {
+                QSqlDatabase other = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), conn);
+                other.setDatabaseName(dbPath);
+                QVERIFY(other.open());
+                QSqlQuery q(other);
+                QVERIFY2(q.exec(sql), qPrintable(q.lastError().text()));
+            }
+            QSqlDatabase::removeDatabase(conn);
+        };
+        auto descriptions = [&]() {
+            QStringList d;
+            auto* m = ctrl.todoProxyModel();
+            for (int r = 0; r < m->rowCount(); ++r) d << m->data(m->index(r, 0), TaskStoreModel::DescriptionRole).toString();
+            return d;
+        };
+
+        auto* source = qobject_cast<TaskStoreModel*>(ctrl.todoProxyModel()->sourceModel());
+        QSignalSpy resets(source, &QAbstractItemModel::modelReset);
+        otherProcess(QStringLiteral("UPDATE tasks SET description = 'first renamed' WHERE id = %1").arg(activeId));
+        QVERIFY(ctrl.checkForExternalChanges());
+        QVERIFY2(descriptions().contains(QStringLiteral("first renamed")), qPrintable(descriptions().join(QLatin1Char('|'))));
+        QCOMPARE(resets.size(), 0);
+        QCOMPARE(ctrl.timer()->activeTaskId(), activeId);
+        QCOMPARE(ctrl.timer()->activeTaskDescription(), QStringLiteral("first renamed"));
+
+        otherProcess(QStringLiteral("INSERT INTO tasks (list_id, description, sort_order) VALUES ('%1', 'added elsewhere', 9)").arg(listId));
+        QVERIFY(ctrl.checkForExternalChanges());
+        QVERIFY(descriptions().contains(QStringLiteral("added elsewhere")));
+        QCOMPARE(ctrl.timer()->activeTaskId(), activeId);
+
+        const int lists = ctrl.listManager()->rowCount();
+        otherProcess(QStringLiteral("INSERT INTO lists (id, name, provider, sort_order) VALUES ('ext_list', 'From TUI', 'SQLite', 5)"));
+        QVERIFY(ctrl.checkForExternalChanges());
+        QCOMPARE(ctrl.listManager()->rowCount(), lists + 1);
+    }
+
     // A worklog that could not be posted (offline, server error) was never sent again: activity_log kept
     // worklog_synced = 0 like sessions that were never meant to be posted. Now a posted session is marked
     // pending until the tracker confirms it, and after a successful sync of its list the pending sessions of

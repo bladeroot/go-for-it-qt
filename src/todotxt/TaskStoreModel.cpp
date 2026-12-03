@@ -120,7 +120,7 @@ bool TaskStoreModel::setData(const QModelIndex& index, const QVariant& value, in
         } else {
             TxtTask updatedTask = t;
             updatedTask.setStatus(newStatus);
-            if (m_updateTaskHandler && !m_updateTaskHandler(index.row(), updatedTask)) {
+            if (m_updateTaskHandler && !m_updateTaskHandler(index.row(), updatedTask, TaskField::Status)) {
                 return false;
             }
             t.setStatus(newStatus);
@@ -137,7 +137,7 @@ bool TaskStoreModel::setData(const QModelIndex& index, const QVariant& value, in
         if (t.isViewed() == v) return false;
         TxtTask updated = t;
         updated.setViewed(v);
-        if (m_updateTaskHandler && !m_updateTaskHandler(index.row(), updated)) {
+        if (m_updateTaskHandler && !m_updateTaskHandler(index.row(), updated, TaskField::Viewed)) {
             return false;
         }
         t.setViewed(v);
@@ -155,7 +155,7 @@ bool TaskStoreModel::setData(const QModelIndex& index, const QVariant& value, in
             emit taskBecameInvalid(index.row());
             return true;
         }
-        if (m_updateTaskHandler && !m_updateTaskHandler(index.row(), updated)) {
+        if (m_updateTaskHandler && !m_updateTaskHandler(index.row(), updated, TaskField::Text)) {
             return false;
         }
         t = updated;
@@ -173,7 +173,7 @@ bool TaskStoreModel::setData(const QModelIndex& index, const QVariant& value, in
             if (!m_updateTaskTimerHandler(index.row(), updated)) {
                 return false;
             }
-        } else if (m_updateTaskHandler && !m_updateTaskHandler(index.row(), updated)) {
+        } else if (m_updateTaskHandler && !m_updateTaskHandler(index.row(), updated, TaskField::All)) {
             return false;
         }
         t.setTimerValue(sec);
@@ -187,7 +187,7 @@ bool TaskStoreModel::setData(const QModelIndex& index, const QVariant& value, in
         if (t.details() == d) return false;
         TxtTask updated = t;
         updated.setDetails(d);
-        if (m_updateTaskHandler && !m_updateTaskHandler(index.row(), updated)) {
+        if (m_updateTaskHandler && !m_updateTaskHandler(index.row(), updated, TaskField::Details)) {
             return false;
         }
         t.setDetails(d);
@@ -201,7 +201,7 @@ bool TaskStoreModel::setData(const QModelIndex& index, const QVariant& value, in
         if (t.priority() == prio) return false;
         TxtTask updated = t;
         updated.setPriority(prio);
-        if (m_updateTaskHandler && !m_updateTaskHandler(index.row(), updated)) {
+        if (m_updateTaskHandler && !m_updateTaskHandler(index.row(), updated, TaskField::Priority)) {
             return false;
         }
         t.setPriority(prio);
@@ -273,6 +273,39 @@ void TaskStoreModel::setTasks(QVector<TxtTask> tasks) {
     emit countChanged();
     emit unviewedTodoCountChanged();
     emit totalTodoCountChanged();
+}
+
+static bool sameTaskContent(const TxtTask& a, const TxtTask& b) {
+    return a.id() == b.id() && a.description() == b.description() && a.status() == b.status()
+        && a.isDone() == b.isDone() && a.priority() == b.priority() && a.timerValue() == b.timerValue()
+        && a.duration() == b.duration() && a.details() == b.details() && a.comments() == b.comments()
+        && a.isViewed() == b.isViewed() && a.jiraKey() == b.jiraKey() && a.listName() == b.listName();
+}
+
+bool TaskStoreModel::mergeTasks(QVector<TxtTask> tasks) {
+    bool sameRows = tasks.size() == m_tasks.size();
+    for (int i = 0; sameRows && i < tasks.size(); ++i) {
+        sameRows = tasks.at(i).id() == m_tasks.at(i).id();
+    }
+    if (!sameRows) {
+        setTasks(std::move(tasks));
+        emit taskDataChanged();
+        return true;
+    }
+    bool changed = false;
+    for (int i = 0; i < tasks.size(); ++i) {
+        if (sameTaskContent(tasks.at(i), m_tasks.at(i))) continue;
+        m_tasks[i] = tasks.at(i);
+        emit dataChanged(index(i, 0), index(i, 0));
+        emit taskUpdated(i, m_tasks[i]);
+        changed = true;
+    }
+    if (changed) {
+        emit taskDataChanged();
+        emit unviewedTodoCountChanged();
+        emit totalTodoCountChanged();
+    }
+    return changed;
 }
 
 void TaskStoreModel::clear() {
@@ -355,11 +388,14 @@ bool TaskStoreModel::appendTaskComment(int row, const QString& author, const QSt
         {QStringLiteral("created"), QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH:mm"))},
         {QStringLiteral("body"), commentBody.trimmed()}
     });
-    updated.setComments(comments);
-
-    if (m_updateTaskHandler && !m_updateTaskHandler(row, updated)) {
-        return false;
+    if (m_appendCommentHandler) {
+        const auto stored = m_appendCommentHandler(row, updated, comments.last().toMap());
+        if (!stored) {
+            return false;
+        }
+        comments = *stored;
     }
+    updated.setComments(comments);
 
     m_tasks[row] = updated;
     const QModelIndex idx = index(row, 0);
