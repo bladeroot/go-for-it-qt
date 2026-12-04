@@ -360,6 +360,7 @@ void IssueTrackerService::processSyncedItems(const TodoListEntry& entry,
     DatabaseManager& db = DatabaseManager::instance();
     QStringList newIssues;
     QStringList statusChanges;
+    QVariantList resolvedBlockerList;
     QSet<QString> remoteKeys;
 
     if (!db.beginTransaction()) {
@@ -407,6 +408,28 @@ void IssueTrackerService::processSyncedItems(const TodoListEntry& entry,
             || !db.tasks().setRemoteStatusSeen(entry.id, item.key, item.remoteStatus, mappedStatus)) {
             hasDbError = true;
             break;
+        }
+        if (item.linksFetched && !isNew && !TxtTask::isClosedStatus(localStatus) && state != statusStates.constEnd()) {
+            const QVariantList newlyResolved = resolvedBlockers(state->links, item.links);
+            if (!newlyResolved.isEmpty()) {
+                bool stillBlocked = false;
+                for (const QVariant& v : item.links) {
+                    const QVariantMap l = v.toMap();
+                    if (isBlockingRelation(l.value(QStringLiteral("relation")).toString()) && !l.value(QStringLiteral("closed")).toBool()) {
+                        stillBlocked = true;
+                    }
+                }
+                for (const QVariant& v : newlyResolved) {
+                    const QVariantMap l = v.toMap();
+                    resolvedBlockerList.append(QVariantMap{
+                        {QStringLiteral("key"), item.key},
+                        {QStringLiteral("summary"), item.description},
+                        {QStringLiteral("blockerKey"), l.value(QStringLiteral("key"))},
+                        {QStringLiteral("blockerSummary"), l.value(QStringLiteral("summary"))},
+                        {QStringLiteral("stillBlocked"), stillBlocked},
+                    });
+                }
+            }
         }
         if (isNew) {
             if (!TxtTask::isClosedStatus(localStatus)) {
@@ -491,10 +514,40 @@ void IssueTrackerService::processSyncedItems(const TodoListEntry& entry,
     if (!newIssues.isEmpty() || !statusChanges.isEmpty()) {
         emit trackerChangesDetected(entry.name, newIssues, statusChanges);
     }
+    if (!resolvedBlockerList.isEmpty()) {
+        emit blockersResolved(entry.name, resolvedBlockerList);
+    }
     if (hasError) {
         // The items that arrived are saved, but the sync itself did not complete.
         emit syncFailed(entry.id, statusText);
     }
+}
+
+bool IssueTrackerService::isBlockingRelation(const QString& relation) {
+    const QString r = relation.trimmed().toLower();
+    return r.contains(QLatin1String("blocked by")) || r.startsWith(QLatin1String("depends on"));
+}
+
+QVariantList IssueTrackerService::resolvedBlockers(const QVariantList& oldLinks, const QVariantList& newLinks) {
+    QSet<QString> wasOpen;
+    for (const QVariant& v : oldLinks) {
+        const QVariantMap l = v.toMap();
+        if (l.value(QStringLiteral("kind")).toString() == QLatin1String("link")
+            && isBlockingRelation(l.value(QStringLiteral("relation")).toString())
+            && l.contains(QStringLiteral("closed")) && !l.value(QStringLiteral("closed")).toBool()) {
+            wasOpen.insert(l.value(QStringLiteral("key")).toString());
+        }
+    }
+    QVariantList result;
+    for (const QVariant& v : newLinks) {
+        const QVariantMap l = v.toMap();
+        if (l.value(QStringLiteral("kind")).toString() == QLatin1String("link")
+            && isBlockingRelation(l.value(QStringLiteral("relation")).toString())
+            && l.value(QStringLiteral("closed")).toBool() && wasOpen.contains(l.value(QStringLiteral("key")).toString())) {
+            result.append(l);
+        }
+    }
+    return result;
 }
 
 void IssueTrackerService::postWorklog(const TodoListEntry& listEntry,

@@ -347,13 +347,18 @@ QVector<RemoteIssueItem> IssueTrackerService::parseJiraIssuesJson(const QByteArr
         QVariantList links;
         const auto linkOf = [](const QString& kind, const QString& relation, const QJsonObject& issue) {
             const QJsonObject f = issue.value(QStringLiteral("fields")).toObject();
-            return QVariantMap{
+            const QJsonObject status = f.value(QStringLiteral("status")).toObject();
+            QVariantMap link{
                 {QStringLiteral("kind"), kind},
                 {QStringLiteral("relation"), relation},
                 {QStringLiteral("key"), issue.value(QStringLiteral("key")).toString()},
                 {QStringLiteral("summary"), f.value(QStringLiteral("summary")).toString()},
-                {QStringLiteral("status"), f.value(QStringLiteral("status")).toObject().value(QStringLiteral("name")).toString()},
+                {QStringLiteral("status"), status.value(QStringLiteral("name")).toString()},
             };
+            // "closed" only when Jira says so through the status category (see IssueTrackerService::resolvedBlockers).
+            const QString category = status.value(QStringLiteral("statusCategory")).toObject().value(QStringLiteral("key")).toString();
+            if (!category.isEmpty()) link.insert(QStringLiteral("closed"), category == QLatin1String("done"));
+            return link;
         };
         const QJsonObject parentObj = fields.value(QStringLiteral("parent")).toObject();
         if (!parentObj.value(QStringLiteral("key")).toString().isEmpty()) {

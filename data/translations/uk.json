@@ -685,5 +685,8 @@
   "Pull request": "Pull request",
   "Mentions": "Згадує",
   "Task": "Задача",
-  "Jira offers no transition for %1 to this status; the status is kept locally.": "Jira не має переходу для %1 у цей статус; статус залишено локально."
+  "Jira offers no transition for %1 to this status; the status is kept locally.": "Jira не має переходу для %1 у цей статус; статус залишено локально.",
+  "%1: %2 is closed, other blockers remain": "%1: %2 закрито, інші блокери ще відкриті",
+  "%1: %2 is closed, nothing blocks it any more": "%1: %2 закрито, більше ніщо не блокує",
+  "Blockers closed in '%1'": "Блокери закрито у списку «%1»"
 }

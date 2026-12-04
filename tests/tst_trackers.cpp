@@ -3960,6 +3960,78 @@ private slots:
     // the tracker may not be able to express it (GitHub has no "waiting"), or sending it is still pending.
     // Once the tracker's status changes, the tracker wins; a changed status mapping applies to tasks that
     // were not edited locally.
+    void testClosedBlockerIsAnnounced() {
+        // The parsers record whether a linked issue is closed: Jira by the status category, YouTrack by "resolved".
+        const auto jiraIssue = [](const QString& key, const QString& status, const QString& opsCategory, const QString& docsCategory) {
+            return QStringLiteral(R"({"issues":[{"key":"%1","fields":{"summary":"Deploy %1","status":{"name":"%2"},"issuelinks":[
+                {"type":{"name":"Blocks","inward":"is blocked by","outward":"blocks"},
+                 "inwardIssue":{"key":"OPS-7","fields":{"summary":"Open the firewall","status":{"name":"S","statusCategory":{"key":"%3"}}}}},
+                {"type":{"name":"Relates","inward":"relates to","outward":"relates to"},
+                 "outwardIssue":{"key":"DOC-1","fields":{"summary":"Docs","status":{"name":"S","statusCategory":{"key":"%4"}}}}}
+            ]}}]})").arg(key, status, opsCategory, docsCategory).toUtf8();
+        };
+        const QVector<RemoteIssueItem> parsed = IssueTrackerService::parseJiraIssuesJson(jiraIssue(QStringLiteral("BLK-1"), QStringLiteral("Blocked"), QStringLiteral("done"), QStringLiteral("new")));
+        QCOMPARE(parsed.first().links.at(0).toMap().value("closed"), QVariant(true));
+        QCOMPARE(parsed.first().links.at(1).toMap().value("closed"), QVariant(false));
+        const QVector<RemoteIssueItem> yt = IssueTrackerService::parseYouTrackIssuesJson(R"([{"idReadable":"YT-9","summary":"F","customFields":[],"links":[
+            {"direction":"INWARD","linkType":{"name":"Depend","sourceToTarget":"is required for","targetToSource":"depends on"},
+             "issues":[{"idReadable":"YT-1","summary":"Base","resolved":1700000000000},{"idReadable":"YT-2","summary":"Other","resolved":null}]}]}])");
+        QCOMPARE(yt.first().links.at(0).toMap().value("closed"), QVariant(true));
+        QCOMPARE(yt.first().links.at(1).toMap().value("closed"), QVariant(false));
+
+        const QString dbPath = m_testSandbox.filePath(QStringLiteral("blockers.db"));
+        QFile::remove(dbPath);
+        AppController controller(QString(), dbPath);
+        controller.settings()->setNotifyTaskChangesPopup(true);
+        TodoListEntry entry;
+        entry.id = QStringLiteral("blockers_jira");
+        entry.name = QStringLiteral("Blockers Jira");
+        entry.provider = QStringLiteral("Jira");
+        QVERIFY(DatabaseManager::instance().saveList(entry, 0));
+        IssueTrackerService* svc = controller.issueTracker();
+        QSignalSpy resolvedSpy(svc, &IssueTrackerService::blockersResolved);
+        QSignalSpy notifySpy(controller.notifications(), &NotificationService::desktopNotification);
+        const auto sync = [&](const QString& status, const QString& opsCategory, const QString& docsCategory) {
+            svc->processSyncedItems(entry, IssueTrackerService::parseJiraIssuesJson(
+                jiraIssue(QStringLiteral("BLK-1"), status, opsCategory, docsCategory)), QStringLiteral("Jira"), false, false, false);
+        };
+
+        sync(QStringLiteral("Blocked"), QStringLiteral("indeterminate"), QStringLiteral("new"));  // first sync: nothing to compare with
+        sync(QStringLiteral("Blocked"), QStringLiteral("indeterminate"), QStringLiteral("done")); // only a "relates to" issue closed
+        QCOMPARE(resolvedSpy.count(), 0);
+
+        notifySpy.clear();
+        sync(QStringLiteral("Blocked"), QStringLiteral("done"), QStringLiteral("done"));
+        QCOMPARE(resolvedSpy.count(), 1);
+        const QVariantList resolved = resolvedSpy.takeFirst().at(1).toList();
+        QCOMPARE(resolved.size(), 1);
+        QCOMPARE(resolved.first().toMap().value("key").toString(), QStringLiteral("BLK-1"));
+        QCOMPARE(resolved.first().toMap().value("blockerKey").toString(), QStringLiteral("OPS-7"));
+        QCOMPARE(resolved.first().toMap().value("stillBlocked").toBool(), false);
+        bool announced = false;
+        for (const QList<QVariant>& n : notifySpy) {
+            if (n.at(0).toString() == QCoreApplication::translate("gofi::AppController", "Blockers closed in '%1'").arg(entry.name)
+                && n.at(1).toString().contains(QStringLiteral("OPS-7"))) announced = true;
+        }
+        QVERIFY(announced);
+
+        // Closed once is not announced again; a blocker of a closed task is not announced at all.
+        sync(QStringLiteral("Blocked"), QStringLiteral("done"), QStringLiteral("done"));
+        QCOMPARE(resolvedSpy.count(), 0);
+        sync(QStringLiteral("Blocked"), QStringLiteral("indeterminate"), QStringLiteral("done"));  // the blocker is reopened
+        sync(QStringLiteral("Done"), QStringLiteral("done"), QStringLiteral("done"));
+        QCOMPARE(DatabaseManager::instance().loadTasks(entry.id, true).size(), 1);
+        QCOMPARE(resolvedSpy.count(), 0);
+
+        // Links stored without a "closed" state (by an older build) do not fire on the first sync after the upgrade.
+        QVERIFY(DatabaseManager::instance().tasks().setRemoteIssueLinks(entry.id, QStringLiteral("BLK-1"), QVariantList{QVariantMap{
+            {"kind", "link"}, {"relation", "is blocked by"}, {"key", "OPS-7"}, {"status", "To Do"}}}));
+        sync(QStringLiteral("Blocked"), QStringLiteral("done"), QStringLiteral("done"));
+        QCOMPARE(resolvedSpy.count(), 0);
+        DatabaseManager::instance().close();
+        QFile::remove(dbPath);
+    }
+
     void testLocalStatusChangeIsKeptUntilTrackerStatusChanges() {
         DatabaseManager& db = DatabaseManager::instance();
         QVERIFY(db.initialize(m_testSandbox.filePath(QStringLiteral("keep_local_status.db"))));

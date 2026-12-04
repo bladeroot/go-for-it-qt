@@ -144,6 +144,21 @@ AppController::AppController(const QString& logFilePath, const QString& customDb
         }
     });
 
+    connect(&m_issueTracker, &IssueTrackerService::blockersResolved, this,
+            [this](const QString& listName, const QVariantList& resolved) {
+        QStringList lines;
+        for (const QVariant& v : resolved) {
+            const QVariantMap r = v.toMap();
+            const QString task = QStringLiteral("%1 %2").arg(r.value(QStringLiteral("key")).toString(),
+                                                              r.value(QStringLiteral("summary")).toString());
+            const QString blocker = r.value(QStringLiteral("blockerKey")).toString();
+            lines.append(QStringLiteral("• ") + (r.value(QStringLiteral("stillBlocked")).toBool()
+                ? tr("%1: %2 is closed, other blockers remain").arg(task, blocker)
+                : tr("%1: %2 is closed, nothing blocks it any more").arg(task, blocker)));
+        }
+        m_notifications.notifyTaskEvent(tr("Blockers closed in '%1'").arg(listName), lines.join(QLatin1Char('\n')));
+    });
+
     connect(&m_autoSyncTimer, &QTimer::timeout, this, &AppController::syncAllRemoteLists);
     connect(&m_settings, &SettingsManager::autoSyncChanged, this, &AppController::updateAutoSyncTimer);
     updateAutoSyncTimer();

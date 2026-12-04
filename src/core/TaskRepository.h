@@ -31,6 +31,7 @@ struct RemoteStatusState {
     QString status;        // current local status
     QString remoteStatus;  // tracker status seen by the last sync
     QString syncedStatus;  // local status the last sync set
+    QVariantList links;    // related issues as the last sync stored them
 };
 
 class TaskRepository {

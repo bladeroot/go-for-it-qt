@@ -580,11 +580,12 @@ QVector<RemoteTaskRef> TaskRepository::loadRemoteTaskRefs() const {
 QHash<QString, RemoteStatusState> TaskRepository::loadRemoteStatusStates(const QString& listId) const {
     QHash<QString, RemoteStatusState> result;
     QSqlQuery q(db());
-    q.prepare(QStringLiteral("SELECT remote_key, status, remote_status, synced_status FROM tasks WHERE list_id = :list_id AND remote_key != ''"));
+    q.prepare(QStringLiteral("SELECT remote_key, status, remote_status, synced_status, links_json FROM tasks WHERE list_id = :list_id AND remote_key != ''"));
     q.bindValue(QStringLiteral(":list_id"), listId);
     if (!q.exec()) return result;
     while (q.next()) {
-        result.insert(q.value(0).toString(), RemoteStatusState{q.value(1).toString(), q.value(2).toString(), q.value(3).toString()});
+        result.insert(q.value(0).toString(), RemoteStatusState{q.value(1).toString(), q.value(2).toString(), q.value(3).toString(),
+                                                                    deserializeCommentsList(q.value(4).toString())});
     }
     return result;
 }

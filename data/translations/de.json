@@ -685,5 +685,8 @@
   "Pull request": "Pull-Request",
   "Mentions": "Erwähnt",
   "Task": "Aufgabe",
-  "Jira offers no transition for %1 to this status; the status is kept locally.": "Jira bietet für %1 keinen Übergang in diesen Status; der Status bleibt lokal."
+  "Jira offers no transition for %1 to this status; the status is kept locally.": "Jira bietet für %1 keinen Übergang in diesen Status; der Status bleibt lokal.",
+  "%1: %2 is closed, other blockers remain": "%1: %2 ist geschlossen, andere Blocker bleiben",
+  "%1: %2 is closed, nothing blocks it any more": "%1: %2 ist geschlossen, nichts blockiert mehr",
+  "Blockers closed in '%1'": "Blocker geschlossen in „%1“"
 }

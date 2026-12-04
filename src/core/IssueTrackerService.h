@@ -123,6 +123,12 @@ public:
                                            const QVariantMap& existingMapping = {});
 
     // Pure JSON parsers & status mapper (also used by unit tests)
+    // Whether a link relation means "this task waits for the other one" (Jira "is blocked by",
+    // YouTrack / Jira "depends on").
+    static bool isBlockingRelation(const QString& relation);
+    // Blocker links that were open in oldLinks and are closed in newLinks. A link counts only when both
+    // sides know its "closed" state, so links stored by an older build do not all fire at once.
+    static QVariantList resolvedBlockers(const QVariantList& oldLinks, const QVariantList& newLinks);
     static QVector<RemoteIssueItem> parseJiraIssuesJson(const QByteArray& jsonBytes);
     static QVector<RemoteIssueItem> parseYouTrackIssuesJson(const QByteArray& jsonBytes);
     static QVector<RemoteIssueItem> parseGitHubIssuesJson(const QByteArray& jsonBytes);
@@ -166,6 +172,9 @@ signals:
     void remotePrioritiesLoaded(const QVariantList& priorities);
     void remotePrioritiesError(const QString& error);
     void listStatusMappingUpdated(const QString& listId, const QVariantMap& mapping);
+    // Issues that blocked open tasks of the list were closed in the tracker. Each entry: key, summary (the
+    // blocked task), blockerKey, blockerSummary, stillBlocked (other blockers are still open).
+    void blockersResolved(const QString& listName, const QVariantList& resolved);
 
 private:
     static QString normalizeBaseUrl(const QString& rawUrl);

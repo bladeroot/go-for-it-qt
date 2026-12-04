@@ -101,13 +101,14 @@ QVector<RemoteIssueItem> IssueTrackerService::parseYouTrackIssuesJson(const QByt
                 const QJsonObject other = iv.toObject();
                 const QString otherKey = other.value(QStringLiteral("idReadable")).toString();
                 if (otherKey.isEmpty()) continue;
+                const bool resolved = !(other.value(QStringLiteral("resolved")).isNull() || other.value(QStringLiteral("resolved")).isUndefined());
                 links.append(QVariantMap{
                     {QStringLiteral("kind"), kind},
                     {QStringLiteral("relation"), relation.isEmpty() && !subtaskType ? type.value(QStringLiteral("name")).toString() : relation},
                     {QStringLiteral("key"), otherKey},
                     {QStringLiteral("summary"), other.value(QStringLiteral("summary")).toString()},
-                    {QStringLiteral("status"), other.value(QStringLiteral("resolved")).isNull() || other.value(QStringLiteral("resolved")).isUndefined()
-                                                   ? QString() : QStringLiteral("Resolved")},
+                    {QStringLiteral("status"), resolved ? QStringLiteral("Resolved") : QString()},
+                    {QStringLiteral("closed"), resolved},
                 });
             }
         }
