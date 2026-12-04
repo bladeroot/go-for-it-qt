@@ -3718,6 +3718,7 @@ private slots:
             return got;
         };
         const auto trc = [](const char* s) { return QCoreApplication::translate("gofi::AppController", s); };
+        const auto sorted = [](QStringList l) { l.sort(); return l; };  // translated labels sort differently per language
 
         const QString gitlab = addList(QStringLiteral("GL"), QStringLiteral("GitLab"));
         const qint64 issue = addTask(gitlab, QStringLiteral("GL#grp/proj#12"), QStringLiteral("GL#12 Login broken"), {});
@@ -3731,7 +3732,7 @@ private slots:
         const qint64 child = addTask(redmine, QStringLiteral("RM#web#10"), QStringLiteral("RM#10 Main"),
                                      {link("parent", "", "RM#web#7"), link("link", "blocks", "RM#web#11")});
         const qint64 blocked = addTask(redmine, QStringLiteral("RM#ops#11"), QStringLiteral("RM#11 Ops work"), {});
-        QCOMPARE(labels(child), (QStringList{QStringLiteral("blocks|RM#ops#11"), trc("Parent") + QStringLiteral("|RM#web#7")}));
+        QCOMPARE(labels(child), sorted({QStringLiteral("blocks|RM#ops#11"), trc("Parent") + QStringLiteral("|RM#web#7")}));
         QCOMPARE(labels(parent), (QStringList{trc("Sub-task") + QStringLiteral("|RM#web#10")}));
         QCOMPARE(labels(blocked), (QStringList{QStringLiteral("is blocked by|RM#web#10")}));
     }
