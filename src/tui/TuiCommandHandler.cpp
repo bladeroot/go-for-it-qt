@@ -156,6 +156,49 @@ void TuiCommandHandler::execute(const QString& cmdLine) {
         }
         return;
     }
+    if (cmdLine == QStringLiteral("pending") || cmdLine.startsWith(QStringLiteral("pending "))) {
+        const QStringList args = cmdLine.mid(7).trimmed().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        const QVariantList entries = m_tui->m_app->pendingRemoteChanges();
+        if (args.value(0) == QStringLiteral("send")) {
+            m_tui->m_app->sendPendingRemoteChanges();
+            m_tui->m_statusMessage = tr("Syncing the lists with pending changes…");
+            return;
+        }
+        if (args.value(0) == QStringLiteral("drop")) {
+            bool ok = false;
+            const int n = args.value(1).toInt(&ok);
+            if (!ok || n < 1 || n > entries.size()) {
+                m_tui->m_statusMessage = tr("Usage: :pending drop <n> (1..%1)").arg(entries.size());
+                return;
+            }
+            const QVariantMap e = entries.at(n - 1).toMap();
+            m_tui->m_statusMessage = m_tui->m_app->discardPendingRemoteChange(e.value(QStringLiteral("type")).toString(),
+                                                                             e.value(QStringLiteral("id")).toLongLong())
+                ? tr("Dropped: %1 %2").arg(e.value(QStringLiteral("key")).toString(), e.value(QStringLiteral("text")).toString())
+                : tr("Could not drop entry %1.").arg(n);
+            return;
+        }
+        if (entries.isEmpty()) {
+            m_tui->m_statusMessage = tr("Nothing is waiting for the tracker.");
+            return;
+        }
+        QStringList md{QStringLiteral("# ") + tr("Waiting for the tracker"), QString(),
+                       tr("Sent again after each successful sync of their list. `:pending send` sends now, `:pending drop <n>` drops an entry."),
+                       QString()};
+        for (int i = 0; i < entries.size(); ++i) {
+            const QVariantMap e = entries.at(i).toMap();
+            QString line = QStringLiteral("%1. **%2** %3 — %4").arg(i + 1).arg(e.value(QStringLiteral("key")).toString(),
+                e.value(QStringLiteral("text")).toString(), e.value(QStringLiteral("listName")).toString());
+            if (!e.value(QStringLiteral("created")).toString().isEmpty()) line += QStringLiteral(", ") + e.value(QStringLiteral("created")).toString();
+            if (e.value(QStringLiteral("attempts")).toInt() > 0) line += QStringLiteral(" · ") + tr("%1 attempts").arg(e.value(QStringLiteral("attempts")).toInt());
+            if (e.value(QStringLiteral("stale")).toBool()) line += QStringLiteral(" · ") + tr("not retried");
+            md << line;
+        }
+        m_tui->m_markdownView.setTitle(QStringLiteral("⇡ ") + tr("Waiting for the tracker"));
+        m_tui->m_markdownView.setContent(md.join(QLatin1Char('\n')));
+        m_tui->m_mode = TuiApp::Mode::MarkdownView;
+        return;
+    }
     if (cmdLine == QStringLiteral("today")) {
         m_tui->m_app->setDueFilterForOpenViews(QStringLiteral("today"));
         m_tui->clampSelection();

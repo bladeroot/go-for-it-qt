@@ -54,6 +54,8 @@ class AppController : public QObject {
     Q_PROPERTY(bool hasPreviousTask READ hasPreviousTask NOTIFY taskNavigationChanged)
     Q_PROPERTY(int unviewedTodoCount READ unviewedTodoCount NOTIFY todoCountsChanged)
     Q_PROPERTY(int totalTodoCount READ totalTodoCount NOTIFY totalTodoCountChanged)
+    // Changes and worklogs waiting for a tracker, in all lists.
+    Q_PROPERTY(int pendingRemoteCount READ pendingRemoteCount NOTIFY pendingRemoteCountChanged)
     Q_PROPERTY(QVariantList availableLanguages READ availableLanguages NOTIFY languageChanged)
     Q_PROPERTY(bool isDatabaseReady READ isDatabaseReady CONSTANT)
 
@@ -113,6 +115,17 @@ public:
     void setActiveTodoRow(int sourceRow);
 
     [[nodiscard]] int unviewedTodoCount() const;
+    [[nodiscard]] int pendingRemoteCount() const noexcept { return m_pendingRemoteCount; }
+    // Everything still waiting for a tracker, oldest first: queued status / description / comment changes
+    // (type "status", "description", "comment"; `attempts` so far) and worklogs posted without a
+    // confirmation (type "worklog"; `stale` when older than the 14 days that are retried automatically).
+    // Each entry: type, id, listId, listName, key, text, attempts, created, stale.
+    Q_INVOKABLE QVariantList pendingRemoteChanges() const;
+    // Drops a queued change, or gives up on a pending worklog (it stays in the reports, unposted).
+    Q_INVOKABLE bool discardPendingRemoteChange(const QString& type, qint64 id);
+    // Syncs every list with something pending; a successful sync sends its queue and worklogs again.
+    Q_INVOKABLE void sendPendingRemoteChanges();
+    void refreshPendingRemoteCount();
     [[nodiscard]] int totalTodoCount() const;
 
     Q_INVOKABLE void selectListById(const QString& listId);
@@ -203,6 +216,7 @@ signals:
     void activeTodoRowChanged();
     void taskNavigationChanged();
     void todoCountsChanged();
+    void pendingRemoteCountChanged();
     void totalTodoCountChanged();
     void notificationRequested(const QString& title, const QString& body);
     void databaseError(const QString& message);
@@ -248,6 +262,7 @@ private:
     QTimer m_dueReminderTimer;
     QTimer m_externalChangeTimer;
     qint64 m_lastDataVersion = -1;
+    int m_pendingRemoteCount = 0;
     QString m_listsSignature;
     QSet<qint64> m_retriedWorklogIds;  // activity_log ids posted (or retried) during this run
     QSet<QString> m_notifiedDueReminders;  // "<task id>|<due date>|<kind>" reminded on m_dueRemindersDay

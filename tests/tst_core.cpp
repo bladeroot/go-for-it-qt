@@ -3681,6 +3681,77 @@ private slots:
         }
     }
 
+    // Changes and worklogs that have not reached their tracker are listed (all lists, oldest first) and
+    // counted; an entry can be dropped, and a confirmed change leaves the list.
+    void testPendingRemoteChangesAreListedAndCanBeDropped() {
+        const QString dbPath = m_testSandbox.filePath(QStringLiteral("pending_remote.db"));
+        QFile::remove(dbPath);
+        AppController ctrl(QString(), dbPath);
+        DatabaseManager& db = DatabaseManager::instance();
+        QCOMPARE(ctrl.pendingRemoteCount(), 0);
+        QVariantMap cfg = ctrl.listManager()->getListConfig(QString());
+        cfg[QStringLiteral("name")] = QStringLiteral("Work");
+        cfg[QStringLiteral("provider")] = QStringLiteral("Jira");
+        cfg[QStringLiteral("serverUrl")] = QStringLiteral("https://jira.example.invalid");
+        cfg[QStringLiteral("apiToken")] = QStringLiteral("token");
+        cfg[QStringLiteral("syncStatusToRemote")] = true;
+        const QString listId = ctrl.listManager()->saveListConfig(cfg);
+        QVERIFY(!listId.isEmpty());
+        const TodoListEntry entry = ctrl.listManager()->entry(ctrl.listManager()->indexOfId(listId));
+        TxtTask t = TxtTask::fromSimpleTxt(QStringLiteral("J-1 Task"), false, false);
+        t.setRemoteKey(QStringLiteral("J-1"));
+        const qint64 taskId = db.insertTask(listId, t, 0);
+        QVERIFY(taskId > 0);
+
+        // Worklogs: one from 20 days ago (no longer retried), one from an hour ago; a confirmed one is not listed.
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        const qint64 oldLog = db.insertActivityLog(listId, QStringLiteral("Work"), taskId, QStringLiteral("J-1"), QStringLiteral("Task"),
+                                                   now.addDays(-20), 1500, now.addDays(-20).addSecs(1500), false);
+        const qint64 newLog = db.insertActivityLog(listId, QStringLiteral("Work"), taskId, QStringLiteral("J-1"), QStringLiteral("Task"),
+                                                   now.addSecs(-3600), 3900, now.addSecs(-3600 + 3900), false);
+        db.insertActivityLog(listId, QStringLiteral("Work"), taskId, QStringLiteral("J-1"), QStringLiteral("Task"),
+                             now.addSecs(-7200), 600, now.addSecs(-6600), true);
+        QVERIFY(db.markActivityWorklogPending(oldLog));
+        QVERIFY(db.markActivityWorklogPending(newLog));
+
+        QSignalSpy countSpy(&ctrl, &AppController::pendingRemoteCountChanged);
+        ctrl.issueTracker()->queueStatusChange(entry, QStringLiteral("J-1"), false, QStringLiteral("blocked"));
+        ctrl.issueTracker()->queueComment(entry, QStringLiteral("J-1"), QStringLiteral("Deployed to staging\nsecond line"));
+        QVERIFY(countSpy.count() >= 1);  // queueing alone updates the count, without waiting for the 2 s poll
+        QCOMPARE(ctrl.pendingRemoteCount(), 4);
+
+        QVariantList pending = ctrl.pendingRemoteChanges();
+        QStringList got;
+        for (const QVariant& v : pending) {
+            const QVariantMap m = v.toMap();
+            got << QStringLiteral("%1|%2|%3|%4|%5").arg(m.value("type").toString(), m.value("key").toString(), m.value("text").toString(),
+                                                        m.value("listName").toString(), m.value("stale").toBool() ? QStringLiteral("stale") : QString());
+        }
+        const auto trc = [](const char* s) { return QCoreApplication::translate("gofi::AppController", s); };
+        QCOMPARE(got, (QStringList{
+            QStringLiteral("worklog|J-1|%1|Work|stale").arg(trc("Worklog %1").arg(QStringLiteral("25m"))),
+            QStringLiteral("worklog|J-1|%1|Work|").arg(trc("Worklog %1").arg(QStringLiteral("1h 05m"))),
+            QStringLiteral("status|J-1|%1|Work|").arg(trc("Status → %1").arg(trc("Blocked"))),
+            QStringLiteral("comment|J-1|%1|Work|").arg(trc("Comment: %1").arg(QStringLiteral("Deployed to staging")))}));
+
+        // Dropping: the comment leaves the outbox, the old worklog goes back to "not posted".
+        QVERIFY(ctrl.discardPendingRemoteChange(QStringLiteral("comment"), pending.at(3).toMap().value("id").toLongLong()));
+        QVERIFY(ctrl.discardPendingRemoteChange(QStringLiteral("worklog"), oldLog));
+        QCOMPARE(ctrl.pendingRemoteCount(), 2);
+        QCOMPARE(db.outbox().loadOutbox(listId).size(), 1);
+        bool oldLogReset = false;
+        for (const ActivityRecord& r : db.loadActivityLogs({}, {}, listId)) {
+            if (r.id == oldLog) oldLogReset = !r.worklogPending && !r.worklogSynced;
+        }
+        QVERIFY(oldLogReset);
+
+        // The tracker confirms the status: it leaves the list.
+        emit ctrl.issueTracker()->remoteChangeConfirmed(listId, QStringLiteral("J-1"), QStringLiteral("status"));
+        QCOMPARE(ctrl.pendingRemoteCount(), 1);
+        QCOMPARE(ctrl.pendingRemoteChanges().size(), 1);
+        QCOMPARE(ctrl.pendingRemoteChanges().first().toMap().value("type").toString(), QStringLiteral("worklog"));
+    }
+
     // Tasks often point to their merge requests, and those merge requests may be tasks of a GitLab / GitHub
     // list. MR and PR URLs in a task's description and comments, and MR / PR tasks whose title or description
     // names the task's key, are shown as related, with the state they have in their list; an MR task shows

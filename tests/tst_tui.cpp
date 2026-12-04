@@ -180,6 +180,99 @@ private slots:
         QVERIFY2(screen.contains(QCoreApplication::translate("TuiApp", "Parent") + QStringLiteral(" LNK-100 Epic")), qPrintable(screen));
     }
 
+    // ":pending" lists what waits for the tracker in the Markdown viewer, ":pending drop <n>" drops entry n,
+    // and the tab row shows the count.
+    void testTuiPendingCommandListsAndDropsChanges() {
+        AppController ctrl(QString(), m_testSandbox.filePath(QStringLiteral("tui_pending.db")));
+        QVariantMap cfg = ctrl.listManager()->getListConfig(QString());
+        cfg[QStringLiteral("name")] = QStringLiteral("Work");
+        cfg[QStringLiteral("provider")] = QStringLiteral("Jira");
+        cfg[QStringLiteral("serverUrl")] = QStringLiteral("https://jira.example.invalid");
+        cfg[QStringLiteral("apiToken")] = QStringLiteral("token");
+        const QString listId = ctrl.listManager()->saveListConfig(cfg);
+        QVERIFY(!listId.isEmpty());
+        const TodoListEntry entry = ctrl.listManager()->entry(ctrl.listManager()->indexOfId(listId));
+        ctrl.issueTracker()->queueComment(entry, QStringLiteral("PEND-1"), QStringLiteral("First note"));
+        ctrl.issueTracker()->queueComment(entry, QStringLiteral("PEND-2"), QStringLiteral("Second note"));
+        QCOMPARE(ctrl.pendingRemoteCount(), 2);
+        ctrl.selectListById(ctrl.listManager()->addList(QStringLiteral("Local")));  // shown list: no sync starts
+
+        const int master = ::posix_openpt(O_RDWR | O_NOCTTY);
+        QVERIFY(master >= 0);
+        QCOMPARE(::grantpt(master), 0);
+        QCOMPARE(::unlockpt(master), 0);
+        const int slave = ::open(::ptsname(master), O_RDWR | O_NOCTTY);
+        QVERIFY(slave >= 0);
+        struct winsize ws {};
+        ws.ws_row = 30;
+        ws.ws_col = 120;
+        ::ioctl(slave, TIOCSWINSZ, &ws);
+        ::fcntl(master, F_SETFL, ::fcntl(master, F_GETFL) | O_NONBLOCK);
+        QByteArray captured;
+        auto drain = [&]() {
+            char buf[8192];
+            for (;;) {
+                const ssize_t n = ::read(master, buf, sizeof(buf));
+                if (n <= 0) break;
+                captured.append(buf, static_cast<int>(n));
+            }
+        };
+        static const QRegularExpression ansiRe(QStringLiteral("\x1b\\[[0-9;?]*[ -/]*[@-~]"));
+        auto lastFrame = [&]() {
+            QString screen = QString::fromUtf8(captured);
+            const int frame = screen.lastIndexOf(QStringLiteral("\x1b[H"));
+            if (frame >= 0) screen = screen.mid(frame);
+            return screen.remove(ansiRe);
+        };
+        const int savedStdin = ::dup(STDIN_FILENO);
+        const int savedStdout = ::dup(STDOUT_FILENO);
+        std::fflush(stdout);
+        ::dup2(slave, STDIN_FILENO);
+        ::dup2(slave, STDOUT_FILENO);
+        bool started = false;
+        QString normalScreen, pendingScreen;
+        {
+            TuiApp tui(&ctrl);
+            started = tui.start();
+            drain();
+            auto feed = [&](const QByteArray& bytes) {
+                (void)::write(master, bytes.constData(), static_cast<size_t>(bytes.size()));
+                QTest::qWait(20);
+                int pending = 0;
+                ::ioctl(STDIN_FILENO, FIONREAD, &pending);
+                if (pending > 0) QMetaObject::invokeMethod(&tui, "onStdinActivated", Qt::DirectConnection);
+                drain();
+            };
+            auto frame = [&]() {
+                captured.clear();
+                QMetaObject::invokeMethod(&tui, "render", Qt::DirectConnection);
+                drain();
+                return lastFrame();
+            };
+            if (started) {
+                normalScreen = frame();
+                feed(":pending\r");
+                pendingScreen = frame();
+                feed("q");
+                feed(":pending drop 1\r");
+            }
+        }
+        drain();
+        ::dup2(savedStdin, STDIN_FILENO);
+        ::dup2(savedStdout, STDOUT_FILENO);
+        ::close(savedStdin);
+        ::close(savedStdout);
+        ::close(slave);
+        ::close(master);
+        QVERIFY(started);
+
+        QVERIFY2(normalScreen.contains(QStringLiteral("⇡2")), qPrintable(normalScreen));
+        QVERIFY2(pendingScreen.contains(QCoreApplication::translate("TuiApp", "Waiting for the tracker")), qPrintable(pendingScreen));
+        QVERIFY2(pendingScreen.contains(QStringLiteral("PEND-1")) && pendingScreen.contains(QStringLiteral("PEND-2")), qPrintable(pendingScreen));
+        QCOMPARE(ctrl.pendingRemoteCount(), 1);
+        QCOMPARE(ctrl.pendingRemoteChanges().first().toMap().value("key").toString(), QStringLiteral("PEND-2"));
+    }
+
     // Waiting (review, waiting for a reply) and On Hold (blocked, paused) are tabs 4 and 5. The status picker
     // sets "waiting" with 7/w and "blocked" with 8/b; actions in those tabs reach the task shown there; the
     // tab row falls back to short names on an 80-column terminal instead of cutting off the last tabs.

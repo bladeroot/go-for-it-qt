@@ -507,6 +507,9 @@ QString TuiTaskListView::renderTabRow(int cols) const {
     if (!filterStr.isEmpty()) {
         tabRow += FG_YELLOW + QStringLiteral(" 🔍 /%1").arg(filterStr) + ESC_RESET;
     }
+    if (m_app->pendingRemoteCount() > 0) {
+        tabRow += FG_YELLOW + QStringLiteral(" ⇡%1").arg(m_app->pendingRemoteCount()) + ESC_RESET;
+    }
     return truncateVisible(tabRow, cols) + QStringLiteral("\033[K\r\n");
 }
 
@@ -536,7 +539,8 @@ QString TuiTaskListView::renderHelp(int bodyRows, int cols) const {
         tr("  w / gx                            Open task / issue in web browser (GitHub, GitLab, Jira, YouTrack...)"),
         tr("  U or :stats / :dashboard          Open Productivity Dashboard (Pomodoro stats, Heatmap, +Project/@Context)"),
         tr("  p / Ctrl+e / Ctrl+y               Toggle preview pane (p), scroll description/comments (Ctrl+e/y)"),
-        tr("  / and :                           Search tasks (/) or Ex commands (:sync, :sort, :dnd, :hooks, :hook test, :q)")
+        tr("  / and :                           Search tasks (/) or Ex commands (:sync, :sort, :dnd, :hooks, :hook test, :q)"),
+        tr("  :pending [send | drop <n>]        Show changes waiting for the tracker, send them now, or drop entry n")
     };
     for (int r = 0; r < bodyRows; ++r) {
         if (r < helpLines.size()) {

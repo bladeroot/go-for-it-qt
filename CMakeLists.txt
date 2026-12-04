@@ -189,6 +189,7 @@ qt_add_qml_module(go-for-it-qt
         qml/dialogs/FileConflictDialog.qml
         qml/dialogs/ContributeDialog.qml
         qml/dialogs/AboutDialog.qml
+        qml/dialogs/PendingChangesDialog.qml
 )
 
 target_link_libraries(go-for-it-qt PRIVATE

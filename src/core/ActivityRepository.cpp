@@ -92,6 +92,23 @@ QVector<ActivityRecord> ActivityRepository::loadPendingWorklogs(const QString& l
     return pending;
 }
 
+int ActivityRepository::countPendingWorklogs() const {
+    QSqlQuery q(db());
+    if (!q.exec(QStringLiteral("SELECT COUNT(*) FROM activity_log WHERE worklog_synced = 2 AND remote_key != '' AND runtime_seconds > 0"))
+        || !q.next()) {
+        return 0;
+    }
+    return q.value(0).toInt();
+}
+
+bool ActivityRepository::discardPendingWorklog(qint64 logId) {
+    if (logId < 0) return false;
+    QSqlQuery q(db());
+    q.prepare(QStringLiteral("UPDATE activity_log SET worklog_synced = 0 WHERE id = :id AND worklog_synced = 2"));
+    q.bindValue(QStringLiteral(":id"), logId);
+    return q.exec() && q.numRowsAffected() > 0;
+}
+
 QVector<ActivityRecord> ActivityRepository::loadActivityLogs(const QDateTime& startUtc,
                                                              const QDateTime& endUtc,
                                                              const QString& listId) const

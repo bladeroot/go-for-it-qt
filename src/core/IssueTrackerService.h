@@ -172,6 +172,8 @@ signals:
     void remotePrioritiesLoaded(const QVariantList& priorities);
     void remotePrioritiesError(const QString& error);
     void listStatusMappingUpdated(const QString& listId, const QVariantMap& mapping);
+    // A change was added to or removed from remote_outbox.
+    void outboxChanged();
     // Issues that blocked open tasks of the list were closed in the tracker. Each entry: key, summary (the
     // blocked task), blockerKey, blockerSummary, stillBlocked (other blockers are still open).
     void blockersResolved(const QString& listName, const QVariantList& resolved);

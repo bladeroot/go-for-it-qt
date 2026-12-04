@@ -2,6 +2,7 @@
 #include "CredentialStore.h"
 #include "DatabaseManager.h"
 #include <QCoreApplication>
+#include <algorithm>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
@@ -12,6 +13,7 @@
 #include <QScreen>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QTimeZone>
 #include <QUrl>
 #include <QWindow>
 
@@ -159,6 +161,9 @@ AppController::AppController(const QString& logFilePath, const QString& customDb
         m_notifications.notifyTaskEvent(tr("Blockers closed in '%1'").arg(listName), lines.join(QLatin1Char('\n')));
     });
 
+    connect(&m_issueTracker, &IssueTrackerService::outboxChanged, this, &AppController::refreshPendingRemoteCount);
+    connect(&m_issueTracker, &IssueTrackerService::worklogPosted, this, &AppController::refreshPendingRemoteCount);
+
     connect(&m_autoSyncTimer, &QTimer::timeout, this, &AppController::syncAllRemoteLists);
     connect(&m_settings, &SettingsManager::autoSyncChanged, this, &AppController::updateAutoSyncTimer);
     updateAutoSyncTimer();
@@ -241,6 +246,7 @@ AppController::AppController(const QString& logFilePath, const QString& customDb
     } else {
         m_showingOverview = true;
     }
+    refreshPendingRemoteCount();
     // Baseline for checkForExternalChanges(): only later commits of other processes count.
     m_lastDataVersion = DatabaseManager::instance().dataVersion();
     m_listsSignature = DatabaseManager::instance().listsSignature();
@@ -253,6 +259,7 @@ bool AppController::checkForExternalChanges() {
         return false;
     }
     m_lastDataVersion = version;
+    refreshPendingRemoteCount();  // the other process may have queued, sent or posted something
 
     bool reloaded = false;
     // The lists only when they changed: reloading them also reads every token from the keyring.
@@ -1240,8 +1247,100 @@ void AppController::onTimerStopped(const QDateTime& startTimeUtc, uint runtimeSe
             // Pending until the tracker confirms it, so a failed post is sent again after a later sync.
             DatabaseManager::instance().markActivityWorklogPending(logId);
             DatabaseManager::instance().claimActivityWorklog(logId, 120);  // the other process (GUI/TUI) must not retry it now
+            refreshPendingRemoteCount();
             m_retriedWorklogIds.insert(logId);  // in flight now: a sync finishing meanwhile must not post it again
             m_issueTracker.postWorklog(listEntry, activeTaskId, logId, remoteKey, startTimeUtc, runtimeSeconds);
+        }
+    }
+}
+
+void AppController::refreshPendingRemoteCount() {
+    DatabaseManager& db = DatabaseManager::instance();
+    const int count = db.isOpen() ? db.outbox().countOutbox() + db.activity().countPendingWorklogs() : 0;
+    if (count != m_pendingRemoteCount) {
+        m_pendingRemoteCount = count;
+        emit pendingRemoteCountChanged();
+    }
+}
+
+QVariantList AppController::pendingRemoteChanges() const {
+    DatabaseManager& db = DatabaseManager::instance();
+    const auto listName = [this](const QString& listId) {
+        const int idx = m_listManager.indexOfId(listId);
+        return idx >= 0 ? m_listManager.entry(idx).name : listId;
+    };
+    const auto statusName = [this](const QString& status) {
+        if (status == QLatin1String("in_progress")) return tr("In Progress");
+        if (status == QLatin1String("review")) return tr("In Review");
+        if (status == QLatin1String("waiting")) return tr("Waiting for Reply");
+        if (status == QLatin1String("blocked")) return tr("Blocked");
+        if (status == QLatin1String("paused")) return tr("Paused");
+        return tr("To-Do");
+    };
+    const auto when = [](const QDateTime& utc) {
+        return utc.isValid() && utc.toSecsSinceEpoch() > 0 ? utc.toLocalTime().toString(QStringLiteral("yyyy-MM-dd hh:mm")) : QString();
+    };
+    struct Row { QDateTime created; QVariantMap map; };
+    QVector<Row> rows;
+    for (const OutboxEntry& e : db.outbox().loadAllOutbox()) {
+        QString text;
+        if (e.kind == QLatin1String(OutboxRepository::StatusKind)) {
+            const QString status = e.payload.isEmpty() ? (e.done ? QStringLiteral("done") : QStringLiteral("todo")) : e.payload;
+            text = status == QLatin1String("canceled") ? tr("Close as canceled")
+                 : (e.done || status == QLatin1String("done")) ? tr("Close as done")
+                 : tr("Status → %1").arg(statusName(status));
+        } else if (e.kind == QLatin1String(OutboxRepository::DescriptionKind)) {
+            text = tr("Description");
+        } else {
+            QString first = e.payload.trimmed().section(QLatin1Char('\n'), 0, 0);
+            if (first.size() > 60) first = first.left(59) + QStringLiteral("…");
+            text = tr("Comment: %1").arg(first);
+        }
+        const QDateTime created = QDateTime::fromSecsSinceEpoch(e.createdUtc, QTimeZone::UTC);
+        rows.append({created, QVariantMap{
+            {QStringLiteral("type"), e.kind}, {QStringLiteral("id"), e.id}, {QStringLiteral("listId"), e.listId},
+            {QStringLiteral("listName"), listName(e.listId)}, {QStringLiteral("key"), e.issueKey}, {QStringLiteral("text"), text},
+            {QStringLiteral("attempts"), e.attempts}, {QStringLiteral("created"), when(created)}, {QStringLiteral("stale"), false}}});
+    }
+    const QDateTime retryLimit = QDateTime::currentDateTimeUtc().addDays(-14);  // see retryPendingWorklogs()
+    for (const ActivityRecord& r : db.loadPendingWorklogs(QString(), QDateTime())) {
+        rows.append({r.startTimeUtc, QVariantMap{
+            {QStringLiteral("type"), QStringLiteral("worklog")}, {QStringLiteral("id"), r.id}, {QStringLiteral("listId"), r.listId},
+            {QStringLiteral("listName"), listName(r.listId)}, {QStringLiteral("key"), r.remoteKey},
+            {QStringLiteral("text"), tr("Worklog %1").arg(AnalyticsService::formatDuration(r.runtimeSeconds))},
+            {QStringLiteral("attempts"), 0}, {QStringLiteral("created"), when(r.startTimeUtc)},
+            {QStringLiteral("stale"), r.startTimeUtc < retryLimit}}});
+    }
+    std::stable_sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.created < b.created; });
+    QVariantList result;
+    for (const Row& r : rows) result.append(r.map);
+    return result;
+}
+
+bool AppController::discardPendingRemoteChange(const QString& type, qint64 id) {
+    DatabaseManager& db = DatabaseManager::instance();
+    const bool ok = type == QLatin1String("worklog") ? db.activity().discardPendingWorklog(id) : db.outbox().deleteOutboxEntry(id);
+    refreshPendingRemoteCount();
+    return ok;
+}
+
+void AppController::sendPendingRemoteChanges() {
+    QSet<QString> listIds;
+    for (const QVariant& v : pendingRemoteChanges()) {
+        const QVariantMap m = v.toMap();
+        listIds.insert(m.value(QStringLiteral("listId")).toString());
+        // Asked for explicitly: a worklog already retried in this run may go once more (the claim still
+        // keeps a post that is in flight from being sent twice).
+        if (m.value(QStringLiteral("type")).toString() == QLatin1String("worklog")) {
+            m_retriedWorklogIds.remove(m.value(QStringLiteral("id")).toLongLong());
+        }
+    }
+    for (const QString& listId : listIds) {
+        const int idx = m_listManager.indexOfId(listId);
+        if (idx < 0) continue;
+        const TodoListEntry entry = m_listManager.entry(idx);
+        if (entry.provider != QStringLiteral("SQLite") && entry.provider != QStringLiteral("Todo.txt")) {
+            m_issueTracker.syncListIssues(entry);
         }
     }
 }

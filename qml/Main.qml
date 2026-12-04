@@ -484,6 +484,16 @@ ApplicationWindow {
             }
 
             ToolButton {
+                objectName: "pendingChangesButton"
+                visible: app.pendingRemoteCount > 0
+                text: "⇡ " + app.pendingRemoteCount
+                font.pixelSize: app.settings.useSmallToolbarIcons ? 12 : 14
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("%1 changes are waiting for the tracker").arg(app.pendingRemoteCount)
+                onClicked: pendingChangesDialog.open()
+            }
+
+            ToolButton {
                 visible: !app.showingOverview
                 text: "🗗"
                 font.pixelSize: app.settings.useSmallToolbarIcons ? 13 : 16
@@ -593,6 +603,10 @@ ApplicationWindow {
 
     AboutDialog {
         id: aboutDialog
+    }
+
+    PendingChangesDialog {
+        id: pendingChangesDialog
     }
 
     MiniPlayerWindow {

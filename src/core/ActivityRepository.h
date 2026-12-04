@@ -45,6 +45,9 @@ public:
     // Claims a pending worklog for posting for `ttlSeconds`; false if another process holds the claim.
     bool claimActivityWorklog(qint64 logId, int ttlSeconds);
     [[nodiscard]] QVector<ActivityRecord> loadPendingWorklogs(const QString& listId, const QDateTime& sinceUtc) const;
+    [[nodiscard]] int countPendingWorklogs() const;
+    // Gives up on a pending worklog: it goes back to "not posted" and is not retried.
+    bool discardPendingWorklog(qint64 logId);
     [[nodiscard]] QVector<ActivityRecord> loadActivityLogs(const QDateTime& startUtc = {},
                                                            const QDateTime& endUtc = {},
                                                            const QString& listId = {}) const;

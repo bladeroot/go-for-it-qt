@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Moving a tracker task between open statuses (e.g. To-Do → Blocked or Waiting for Reply) is sent to the tracker where it can express that status: Jira through a transition to a status of that name, YouTrack and Redmine through a status mapped to it in the list settings, Nextcloud for In Progress. As before, sending statuses has to be enabled in the list settings.
 - A notification when a Jira or YouTrack issue that blocks an open task ("is blocked by", "depends on") is closed, saying whether other blockers remain. It uses the task-change notification settings; links stored by 2.0.10 are compared from the second sync on.
+- What has not reached a tracker yet (status, description and comment changes, unconfirmed worklogs) is counted in the header (⇡ N) and in the TUI tab row, and listed in a dialog and with `:pending` in the TUI. A change can be dropped there, and "Send now" syncs the lists concerned; worklogs older than 14 days, which are no longer retried, are marked.
 
 ### Fixed
 - A status changed locally is no longer undone by the next sync while the tracker still reports the same status; this covers trackers that cannot express it (GitHub has no "waiting") and changes that are not sent. When the status changes on the tracker, the tracker's status applies.

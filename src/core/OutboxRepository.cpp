@@ -49,13 +49,8 @@ qint64 OutboxRepository::addOutboxEntry(const OutboxEntry& entry) {
     return database.commit() ? id : -1;
 }
 
-QVector<OutboxEntry> OutboxRepository::loadOutbox(const QString& listId) const {
+static QVector<OutboxEntry> readOutboxRows(QSqlQuery& q) {
     QVector<OutboxEntry> entries;
-    QSqlQuery q(db());
-    q.prepare(QStringLiteral("SELECT id, list_id, remote_key, kind, payload, done, attempts FROM remote_outbox "
-                             "WHERE list_id = :list_id ORDER BY id"));
-    q.bindValue(QStringLiteral(":list_id"), listId);
-    if (!q.exec()) return entries;
     while (q.next()) {
         OutboxEntry e;
         e.id = q.value(0).toLongLong();
@@ -65,9 +60,33 @@ QVector<OutboxEntry> OutboxRepository::loadOutbox(const QString& listId) const {
         e.payload = q.value(4).toString();
         e.done = q.value(5).toInt() != 0;
         e.attempts = q.value(6).toInt();
+        e.createdUtc = q.value(7).toLongLong();
         entries.append(e);
     }
     return entries;
+}
+
+QVector<OutboxEntry> OutboxRepository::loadOutbox(const QString& listId) const {
+    QSqlQuery q(db());
+    q.prepare(QStringLiteral("SELECT id, list_id, remote_key, kind, payload, done, attempts, created_utc FROM remote_outbox "
+                             "WHERE list_id = :list_id ORDER BY id"));
+    q.bindValue(QStringLiteral(":list_id"), listId);
+    if (!q.exec()) return {};
+    return readOutboxRows(q);
+}
+
+QVector<OutboxEntry> OutboxRepository::loadAllOutbox() const {
+    QSqlQuery q(db());
+    if (!q.exec(QStringLiteral("SELECT id, list_id, remote_key, kind, payload, done, attempts, created_utc FROM remote_outbox ORDER BY id"))) {
+        return {};
+    }
+    return readOutboxRows(q);
+}
+
+int OutboxRepository::countOutbox() const {
+    QSqlQuery q(db());
+    if (!q.exec(QStringLiteral("SELECT COUNT(*) FROM remote_outbox")) || !q.next()) return 0;
+    return q.value(0).toInt();
 }
 
 int OutboxRepository::claimOutboxEntry(qint64 id, int ttlSeconds) {

@@ -46,7 +46,10 @@ void IssueTrackerService::queueStatusChange(const TodoListEntry& listEntry, cons
     e.payload = localStatus;
     e.done = done;
     e.id = DatabaseManager::instance().outbox().addOutboxEntry(e);
-    if (e.id >= 0) sendOutboxEntry(listEntry, e);
+    if (e.id >= 0) {
+        emit outboxChanged();
+        sendOutboxEntry(listEntry, e);
+    }
 }
 
 bool IssueTrackerService::canSendStatus(const TodoListEntry& listEntry, const QString& localStatus) {
@@ -74,7 +77,10 @@ void IssueTrackerService::queueDescriptionChange(const TodoListEntry& listEntry,
     e.kind = QString::fromLatin1(OutboxRepository::DescriptionKind);
     e.payload = markdownDetails;
     e.id = DatabaseManager::instance().outbox().addOutboxEntry(e);
-    if (e.id >= 0) sendOutboxEntry(listEntry, e);
+    if (e.id >= 0) {
+        emit outboxChanged();
+        sendOutboxEntry(listEntry, e);
+    }
 }
 
 void IssueTrackerService::queueComment(const TodoListEntry& listEntry, const QString& issueKey,
@@ -86,7 +92,10 @@ void IssueTrackerService::queueComment(const TodoListEntry& listEntry, const QSt
     e.kind = QString::fromLatin1(OutboxRepository::CommentKind);
     e.payload = markdownComment;
     e.id = DatabaseManager::instance().outbox().addOutboxEntry(e);
-    if (e.id >= 0) sendOutboxEntry(listEntry, e);
+    if (e.id >= 0) {
+        emit outboxChanged();
+        sendOutboxEntry(listEntry, e);
+    }
 }
 
 void IssueTrackerService::flushOutbox(const TodoListEntry& listEntry) {
@@ -102,6 +111,7 @@ void IssueTrackerService::sendOutboxEntry(const TodoListEntry& listEntry, const 
     if (attempts < 0) return;
     if (attempts > MaxOutboxAttempts) {
         outbox.deleteOutboxEntry(entry.id);
+        emit outboxChanged();
         const QString msg = (entry.kind == QLatin1String(OutboxRepository::StatusKind)
                                  ? tr("Gave up sending the status of %1 to %2 after %3 attempts.")
                                  : entry.kind == QLatin1String(OutboxRepository::DescriptionKind)
@@ -138,6 +148,7 @@ void IssueTrackerService::dropOutboxInFlight(const QString& listId, const QStrin
     if (it == m_outboxInFlight.end() || it->isEmpty()) return;
     DatabaseManager::instance().outbox().deleteOutboxEntry(it->takeFirst());
     if (it->isEmpty()) m_outboxInFlight.erase(it);
+    emit outboxChanged();
 }
 
 void IssueTrackerService::initProviders() {

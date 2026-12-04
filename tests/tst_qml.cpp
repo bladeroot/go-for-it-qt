@@ -582,6 +582,67 @@ private slots:
         QCOMPARE(todoView->property("count").toInt(), 2);
     }
 
+    // The header shows how many changes wait for the tracker; its dialog lists them and follows drops.
+    void testPendingChangesButtonAndDialog() {
+        const QString dbPath = m_testSandbox.filePath(QStringLiteral("qml_pending.db"));
+        QFile::remove(dbPath);
+        AppController controller(QString(), dbPath);
+        QVariantMap cfg = controller.listManager()->getListConfig(QString());
+        cfg[QStringLiteral("name")] = QStringLiteral("Work");
+        cfg[QStringLiteral("provider")] = QStringLiteral("Jira");
+        cfg[QStringLiteral("serverUrl")] = QStringLiteral("https://jira.example.invalid");
+        cfg[QStringLiteral("apiToken")] = QStringLiteral("token");
+        cfg[QStringLiteral("syncStatusToRemote")] = true;  // status changes are queued only then
+        const QString listId = controller.listManager()->saveListConfig(cfg);
+        QVERIFY(!listId.isEmpty());
+        controller.selectListById(controller.listManager()->addList(QStringLiteral("Local")));  // no sync starts
+        controller.setShowingOverview(false);
+
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty(QStringLiteral("app"), &controller);
+        engine.rootContext()->setContextProperty(QStringLiteral("showAboutOnStart"), false);
+        const QString srcRoot = QCoreApplication::applicationDirPath() + QStringLiteral("/GoForIt/qml");
+        const QString qmlRoot = m_testSandbox.filePath(QStringLiteral("qml_pending_qml"));
+        QDir(qmlRoot).removeRecursively();
+        QDirIterator it(srcRoot, {QStringLiteral("*.qml")}, QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString f = it.next();
+            const QString dst = qmlRoot + f.mid(srcRoot.size());
+            QDir().mkpath(QFileInfo(dst).absolutePath());
+            QVERIFY(QFile::copy(f, dst));
+        }
+        QQmlComponent comp(&engine, QUrl::fromLocalFile(qmlRoot + QStringLiteral("/Main.qml")));
+        std::unique_ptr<QObject> root(comp.create());
+        QVERIFY2(root, qPrintable(comp.errorString()));
+        QWindow* mainWindow = qobject_cast<QWindow*>(root.get());
+        QVERIFY(mainWindow);
+        mainWindow->show();
+        QCoreApplication::processEvents();
+
+        QObject* button = root->findChild<QObject*>(QStringLiteral("pendingChangesButton"));
+        QObject* dialog = root->findChild<QObject*>(QStringLiteral("pendingChangesDialog"));
+        QVERIFY(button && dialog);
+        QCOMPARE(button->property("visible").toBool(), false);
+
+        const TodoListEntry entry = controller.listManager()->entry(controller.listManager()->indexOfId(listId));
+        controller.issueTracker()->queueComment(entry, QStringLiteral("PEND-1"), QStringLiteral("First note"));
+        controller.issueTracker()->queueStatusChange(entry, QStringLiteral("PEND-2"), false, QStringLiteral("waiting"));
+        QCoreApplication::processEvents();
+        QCOMPARE(button->property("visible").toBool(), true);
+        QCOMPARE(button->property("text").toString(), QStringLiteral("⇡ 2"));
+
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QTRY_COMPARE(dialog->property("visible").toBool(), true);
+        QObject* list = root->findChild<QObject*>(QStringLiteral("pendingChangesList"));
+        QVERIFY(list);
+        QTRY_COMPARE(list->property("count").toInt(), 2);
+
+        const QVariantMap first = controller.pendingRemoteChanges().first().toMap();
+        QVERIFY(controller.discardPendingRemoteChange(first.value("type").toString(), first.value("id").toLongLong()));
+        QTRY_COMPARE(list->property("count").toInt(), 1);
+        QCOMPARE(button->property("text").toString(), QStringLiteral("⇡ 1"));
+    }
+
     void testMainWindowOpensTaskDetailsOnDoubleClickAndEnter() {
         const QString dbPath = m_testSandbox.filePath(QStringLiteral("open_details.db"));
         QFile::remove(dbPath);

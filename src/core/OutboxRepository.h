@@ -17,6 +17,7 @@ struct OutboxEntry {
     QString payload;   // local status, description text or comment text
     bool done = false; // status: closed (true) or reopened
     int attempts = 0;
+    qint64 createdUtc = 0;  // seconds since the epoch
 };
 
 class OutboxRepository {
@@ -31,6 +32,9 @@ public:
     // counts); comments are all kept. Returns the new id, or -1.
     qint64 addOutboxEntry(const OutboxEntry& entry);
     [[nodiscard]] QVector<OutboxEntry> loadOutbox(const QString& listId) const;
+    // Every list's entries, oldest first (the "waiting for the tracker" view).
+    [[nodiscard]] QVector<OutboxEntry> loadAllOutbox() const;
+    [[nodiscard]] int countOutbox() const;
     // Claims the entry for sending for `ttlSeconds` and counts one more attempt. Returns the new attempt
     // number, or -1 if the entry is gone or another process (GUI and TUI on one database) holds the claim.
     int claimOutboxEntry(qint64 id, int ttlSeconds);
