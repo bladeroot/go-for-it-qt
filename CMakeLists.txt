@@ -51,6 +51,8 @@ set(GOFI_CORE_SOURCES
     src/core/OutboxRepository.cpp
     src/core/TerminationSignals.h
     src/core/TerminationSignals.cpp
+    src/core/SingleInstance.h
+    src/core/SingleInstance.cpp
     src/core/CredentialStore.h
     src/core/CredentialStore.cpp
     src/core/Schedule.h
@@ -247,8 +249,9 @@ if(BUILD_TESTING)
         Qt6::Test
     )
     # testTuiBinarySurvivesPdfExport drives the real go-for-it-tui binary (QGuiApplication with offscreen platform) in a PTY.
-    add_dependencies(tst_tui go-for-it-tui)
-    target_compile_definitions(tst_tui PRIVATE GOFI_TUI_BINARY="$<TARGET_FILE:go-for-it-tui>")
+    add_dependencies(tst_tui go-for-it-tui go-for-it-qt)
+    target_compile_definitions(tst_tui PRIVATE GOFI_TUI_BINARY="$<TARGET_FILE:go-for-it-tui>"
+                                               GOFI_QT_BINARY="$<TARGET_FILE:go-for-it-qt>")
     add_test(NAME tst_tui COMMAND tst_tui)
     set_tests_properties(tst_tui PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"

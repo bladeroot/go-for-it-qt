@@ -29,6 +29,7 @@
 #include <QScopeGuard>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QLocalSocket>
 #include <QDesktopServices>
 #include <QDirIterator>
 #include <QNetworkProxy>
@@ -36,6 +37,7 @@
 #include <QWindow>
 #include <QtTest>
 #include "ShortcutManager.h"
+#include "SingleInstance.h"
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQmlContext>
@@ -53,6 +55,9 @@
 #include <mutex>
 #include <thread>
 #include <poll.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <cstring>
 
 using namespace gofi;
 
@@ -3735,6 +3740,79 @@ private slots:
         QCOMPARE(labels(child), sorted({QStringLiteral("blocks|RM#ops#11"), trc("Parent") + QStringLiteral("|RM#web#7")}));
         QCOMPARE(labels(parent), (QStringList{trc("Sub-task") + QStringLiteral("|RM#web#10")}));
         QCOMPARE(labels(blocked), (QStringList{QStringLiteral("is blocked by|RM#web#10")}));
+    }
+
+    // One GUI and one TUI per database: a second instance of the same kind and database is told apart from
+    // the first, can ask it to show its window (with the activation token) and learns its pid; another kind
+    // or another database is not blocked, and the lock is free again once the owner is gone, also after a crash.
+    void testSecondInstanceOfTheSameDatabaseIsDetected() {
+        const QString runtimeDir = m_testSandbox.filePath(QStringLiteral("single_instance_runtime"));
+        QVERIFY(QDir().mkpath(runtimeDir));
+        const QString dbA = m_testSandbox.filePath(QStringLiteral("single_a.db"));
+        const QString dbB = m_testSandbox.filePath(QStringLiteral("single_b.db"));
+        using SI = SingleInstance;
+        {
+            SI first(SI::Kind::Gui, dbA, runtimeDir);
+            QCOMPARE(first.claim(), SI::Role::Primary);
+            QSignalSpy activated(&first, &SI::activationRequested);
+
+            SI second(SI::Kind::Gui, dbA, runtimeDir);
+            QCOMPARE(second.claim(), SI::Role::Secondary);
+            QCOMPARE(second.ownerPid(), QCoreApplication::applicationPid());
+            // The same file through another spelling of its path is the same database.
+            SI viaDots(SI::Kind::Gui, m_testSandbox.filePath(QStringLiteral("single_instance_runtime/../single_a.db")), runtimeDir);
+            QCOMPARE(viaDots.socketPath(), second.socketPath());
+
+            // The primary answers from its event loop, so ask from another thread.
+            std::atomic<int> answered{-1};
+            std::thread asker([&]() {
+                SI client(SI::Kind::Gui, dbA, runtimeDir);
+                answered = client.activatePrimary(QByteArrayLiteral("token-123"), 5000) ? 1 : 0;
+            });
+            QTRY_COMPARE_WITH_TIMEOUT(activated.size(), 1, 5000);
+            asker.join();
+            QCOMPARE(answered.load(), 1);
+            QCOMPARE(activated.at(0).at(0).toString(), QStringLiteral("token-123"));
+
+            SI tui(SI::Kind::Tui, dbA, runtimeDir);
+            QCOMPARE(tui.claim(), SI::Role::Primary);
+            SI otherDb(SI::Kind::Gui, dbB, runtimeDir);
+            QCOMPARE(otherDb.claim(), SI::Role::Primary);
+        }
+        {
+            SI again(SI::Kind::Gui, dbA, runtimeDir);
+            QCOMPARE(again.claim(), SI::Role::Primary);
+            QVERIFY(QFileInfo::exists(again.socketPath()));
+        }
+        // A crashed owner leaves its lock file (and socket) behind.
+        QProcess gone;
+        gone.start(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), QStringLiteral("exit 0")});
+        QVERIFY(gone.waitForStarted(5000));
+        const qint64 deadPid = gone.processId();
+        QVERIFY(gone.waitForFinished(5000));
+        QVERIFY(deadPid > 0);
+        SI crashed(SI::Kind::Tui, dbB, runtimeDir);
+        {
+            QFile lock(crashed.lockPath());
+            QVERIFY(lock.open(QIODevice::WriteOnly));
+            lock.write(QByteArray::number(deadPid) + "\nsh\n" + QSysInfo::machineHostName().toUtf8() + "\n");
+        }
+        {   // a bound socket whose process is gone: the file stays, nobody accepts
+            const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+            QVERIFY(fd >= 0);
+            sockaddr_un addr {};
+            addr.sun_family = AF_UNIX;
+            const QByteArray path = QFile::encodeName(crashed.socketPath());
+            QVERIFY(size_t(path.size()) < sizeof addr.sun_path);
+            std::memcpy(addr.sun_path, path.constData(), size_t(path.size()));
+            QCOMPARE(::bind(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr), 0);
+            ::close(fd);
+            QVERIFY(QFileInfo::exists(crashed.socketPath()));
+        }
+        QCOMPARE(crashed.claim(), SI::Role::Primary);
+        QLocalSocket probe;  // listening again on the socket path the crashed owner left
+        probe.connectToServer(crashed.socketPath());
+        QVERIFY(probe.waitForConnected(2000));
     }
 
     // Schema version 10 adds tasks.issue_type; the filter proxies show one type (issueTypeFilter) or match

@@ -583,6 +583,48 @@ private slots:
     }
 
     // The header shows how many changes wait for the tracker; its dialog lists them and follows drops.
+    // A second start of the GUI asks the running one to show its window (AppController::showWindowRequested):
+    // the window comes back from the tray (hidden) and from the minimized state.
+    void testShowWindowRequestRestoresHiddenAndMinimizedWindow() {
+        const QString dbPath = m_testSandbox.filePath(QStringLiteral("qml_show_window.db"));
+        QFile::remove(dbPath);
+        AppController controller(QString(), dbPath);
+        controller.selectListById(controller.listManager()->addList(QStringLiteral("Local")));
+        controller.setShowingOverview(false);
+
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty(QStringLiteral("app"), &controller);
+        engine.rootContext()->setContextProperty(QStringLiteral("showAboutOnStart"), false);
+        const QString srcRoot = QCoreApplication::applicationDirPath() + QStringLiteral("/GoForIt/qml");
+        const QString qmlRoot = m_testSandbox.filePath(QStringLiteral("qml_show_window_qml"));
+        QDir(qmlRoot).removeRecursively();
+        QDirIterator it(srcRoot, {QStringLiteral("*.qml")}, QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString f = it.next();
+            const QString dst = qmlRoot + f.mid(srcRoot.size());
+            QDir().mkpath(QFileInfo(dst).absolutePath());
+            QVERIFY(QFile::copy(f, dst));
+        }
+        QQmlComponent comp(&engine, QUrl::fromLocalFile(qmlRoot + QStringLiteral("/Main.qml")));
+        std::unique_ptr<QObject> root(comp.create());
+        QVERIFY2(root, qPrintable(comp.errorString()));
+        QWindow* mainWindow = qobject_cast<QWindow*>(root.get());
+        QVERIFY(mainWindow);
+        mainWindow->show();
+        QCoreApplication::processEvents();
+
+        mainWindow->hide();  // closed to the tray
+        QTRY_COMPARE(mainWindow->isVisible(), false);
+        emit controller.showWindowRequested();
+        QTRY_COMPARE(mainWindow->isVisible(), true);
+
+        mainWindow->showMinimized();
+        QTRY_COMPARE(mainWindow->visibility(), QWindow::Minimized);
+        emit controller.showWindowRequested();
+        QTRY_VERIFY(mainWindow->visibility() != QWindow::Minimized);
+        QVERIFY(mainWindow->isVisible());
+    }
+
     void testPendingChangesButtonAndDialog() {
         const QString dbPath = m_testSandbox.filePath(QStringLiteral("qml_pending.db"));
         QFile::remove(dbPath);

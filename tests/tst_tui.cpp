@@ -20,6 +20,9 @@
 #include <QDateTime>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QScopeGuard>
+#include <tuple>
+#include <utility>
 #include <QFile>
 #include <QProcess>
 #include <QProcessEnvironment>
@@ -1381,6 +1384,124 @@ private slots:
     // KB-162: closing the terminal (SIGHUP) or stopping the session (SIGTERM) killed go-for-it-tui without
     // aboutToQuit: a running timer was never stopped, so the session got no activity_log record (nor worklog),
     // and the terminal stayed in raw mode on the alternate screen.
+    // One TUI and one GUI per database, run as the real binaries: a second go-for-it-tui (and go-for-it-qt --tui)
+    // for the database of a running TUI prints a warning naming its pid and exits with 1; a GUI still starts next
+    // to it; a second GUI asks the first one to show its window and exits with 0 while the first keeps running;
+    // a TUI for another database is not blocked.
+    void testSecondTuiOrGuiForTheSameDatabaseDoesNotStart() {
+        const QString dbPath = m_testSandbox.filePath(QStringLiteral("single_instance.db"));
+        const QString otherDb = m_testSandbox.filePath(QStringLiteral("single_instance_other.db"));
+        QFile::remove(dbPath);
+        QFile::remove(otherDb);
+        const QString runtimeDir = m_testSandbox.filePath(QStringLiteral("single_instance_run"));
+        QVERIFY(QDir().mkpath(runtimeDir));
+        QVERIFY(QFile::setPermissions(runtimeDir, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert(QStringLiteral("XDG_RUNTIME_DIR"), runtimeDir);
+        env.insert(QStringLiteral("DBUS_SESSION_BUS_ADDRESS"),
+                   QStringLiteral("unix:path=") + m_testSandbox.filePath(QStringLiteral("single-no-bus")));
+        env.insert(QStringLiteral("GOFI_NO_SOUND"), QStringLiteral("1"));
+        env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+        env.insert(QStringLiteral("TERM"), QStringLiteral("xterm-256color"));
+
+        const int master = ::posix_openpt(O_RDWR | O_NOCTTY);
+        QVERIFY(master >= 0);
+        QVERIFY(::grantpt(master) == 0 && ::unlockpt(master) == 0);
+        const QByteArray slaveName = ::ptsname(master);
+        ::fcntl(master, F_SETFL, ::fcntl(master, F_GETFL) | O_NONBLOCK);
+        const auto drain = [master](int ms) {
+            QElapsedTimer t;
+            t.start();
+            char buf[65536];
+            while (t.elapsed() < ms) {
+                if (::read(master, buf, sizeof buf) <= 0) QTest::qWait(20);
+            }
+        };
+        QProcess firstTui;
+        firstTui.setProcessEnvironment(env);
+        firstTui.setChildProcessModifier([slaveName]() {
+            ::setsid();
+            const int s = ::open(slaveName.constData(), O_RDWR);
+            ::ioctl(s, TIOCSCTTY, 0);
+            ::dup2(s, STDIN_FILENO);
+            ::dup2(s, STDOUT_FILENO);
+            ::dup2(s, STDERR_FILENO);
+            if (s > STDERR_FILENO) ::close(s);
+        });
+        QProcess firstGui;
+        firstGui.setProcessEnvironment(env);
+        auto cleanup = qScopeGuard([&]() {
+            for (QProcess* p : {&firstTui, &firstGui}) {
+                if (p->state() != QProcess::NotRunning) {
+                    p->terminate();
+                    if (!p->waitForFinished(5000)) {
+                        p->kill();
+                        p->waitForFinished(2000);
+                    }
+                }
+            }
+            ::close(master);
+        });
+        firstTui.start(QStringLiteral(GOFI_TUI_BINARY), {QStringLiteral("--db"), dbPath});
+        QVERIFY2(firstTui.waitForStarted(5000), qPrintable(firstTui.errorString()));
+        drain(1500);
+        QVERIFY2(firstTui.state() == QProcess::Running, "the first go-for-it-tui exited");
+
+        // In a terminal of its own, so that a TUI which skipped the check would keep running.
+        const int master2 = ::posix_openpt(O_RDWR | O_NOCTTY);
+        QVERIFY(master2 >= 0);
+        QVERIFY(::grantpt(master2) == 0 && ::unlockpt(master2) == 0);
+        const QByteArray slave2 = ::ptsname(master2);
+        auto closeMaster2 = qScopeGuard([master2]() { ::close(master2); });
+        const auto runToEnd = [&](const QString& binary, const QStringList& args, bool inTerminal) {
+            QProcess p;
+            p.setProcessEnvironment(env);
+            if (inTerminal) {
+                p.setProcessChannelMode(QProcess::SeparateChannels);
+                p.setChildProcessModifier([slave2]() {
+                    ::setsid();
+                    const int s = ::open(slave2.constData(), O_RDWR);
+                    ::ioctl(s, TIOCSCTTY, 0);
+                    ::dup2(s, STDIN_FILENO);
+                    ::dup2(s, STDOUT_FILENO);  // stderr stays a pipe for the warning
+                    if (s > STDERR_FILENO) ::close(s);
+                });
+            }
+            p.start(binary, args);
+            const bool finished = p.waitForStarted(5000) && p.waitForFinished(15000);
+            if (!finished) {
+                p.kill();
+                p.waitForFinished(2000);
+            }
+            return std::make_tuple(finished, p.exitCode(), QString::fromUtf8(p.readAllStandardError()));
+        };
+        for (const auto& [binary, args] : {std::pair{QStringLiteral(GOFI_TUI_BINARY), QStringList{QStringLiteral("--db"), dbPath}},
+                                           std::pair{QStringLiteral(GOFI_QT_BINARY), QStringList{QStringLiteral("--tui"), QStringLiteral("--db"), dbPath}}}) {
+            const auto [finished, code, err] = runToEnd(binary, args, true);
+            QVERIFY2(finished, qPrintable(binary + QStringLiteral(": the second TUI did not exit")));
+            QCOMPARE(code, 1);
+            QVERIFY2(err.contains(QStringLiteral("already running for this database (pid %1)").arg(firstTui.processId())), qPrintable(err));
+        }
+        {   // another database: past the check, it stops only for lack of a terminal
+            const auto [finished, code, err] = runToEnd(QStringLiteral(GOFI_TUI_BINARY), {QStringLiteral("--db"), otherDb}, false);
+            QVERIFY(finished);
+            QVERIFY2(!err.contains(QStringLiteral("already running")) && err.contains(QStringLiteral("interactive terminal")), qPrintable(err));
+        }
+
+        firstGui.start(QStringLiteral(GOFI_QT_BINARY), {QStringLiteral("--db"), dbPath});
+        QVERIFY2(firstGui.waitForStarted(5000), qPrintable(firstGui.errorString()));
+        QDir run(runtimeDir);
+        QTRY_VERIFY_WITH_TIMEOUT(!run.entryList({QStringLiteral("go-for-it-qt-gui-*.sock")}, QDir::System | QDir::Files).isEmpty(), 15000);
+        QVERIFY2(firstGui.state() == QProcess::Running, "the GUI did not start next to the TUI");
+
+        const auto [finished, code, err] = runToEnd(QStringLiteral(GOFI_QT_BINARY), {QStringLiteral("--db"), dbPath}, false);
+        QVERIFY2(finished, "the second GUI did not exit");
+        QVERIFY2(code == 0, qPrintable(QStringLiteral("exit code %1: %2").arg(code).arg(err)));
+        QTest::qWait(500);
+        QVERIFY2(firstGui.state() == QProcess::Running, "the first GUI exited after the second start");
+        QVERIFY2(firstTui.state() == QProcess::Running, "the first TUI exited");
+    }
+
     void testTuiBinaryLogsRunningTimerOnSigtermAndSighup() {
         for (const int sig : {SIGTERM, SIGHUP}) {
             const QString tag = sig == SIGTERM ? QStringLiteral("term") : QStringLiteral("hup");

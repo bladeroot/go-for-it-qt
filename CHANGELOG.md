@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Only one GUI and one TUI run per database; the two still run side by side. Starting the GUI again shows the running window (also from the tray or minimized) instead of opening a second copy; starting a second TUI for the same database prints a warning with the pid of the running one and exits. Another database (`--db`) is not affected, and a copy that crashed does not block the next start.
+
 ---
 
 ## [2.0.11] - 2026-12-04

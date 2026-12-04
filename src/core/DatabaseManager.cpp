@@ -54,7 +54,7 @@ void DatabaseManager::close() {
     CredentialStore::instance().resetPromptState();
 }
 
-bool DatabaseManager::initialize(const QString& customDbPath) {
+QString DatabaseManager::resolveDatabasePath(const QString& customDbPath) {
     QString targetPath = customDbPath;
     if (targetPath.isEmpty()) {
         // Before Storage/databasePath is read: the migration may point it at the moved database.
@@ -75,6 +75,11 @@ bool DatabaseManager::initialize(const QString& customDbPath) {
     } else if (targetPath != QStringLiteral(":memory:")) {
         QFileInfo(targetPath).dir().mkpath(QStringLiteral("."));
     }
+    return targetPath;
+}
+
+bool DatabaseManager::initialize(const QString& customDbPath) {
+    const QString targetPath = resolveDatabasePath(customDbPath);
 
     if (m_dbPath == targetPath && isOpen()) {
         m_initFailed = false;

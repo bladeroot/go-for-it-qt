@@ -22,6 +22,9 @@ public:
     static DatabaseManager& instance();
 
     bool initialize(const QString& customDbPath = {});
+    // The file initialize() opens for this argument: the custom path, else Storage/databasePath from
+    // settings.ini, else AppPaths::dataDir()/goforit.db (creates the directory, like initialize()).
+    static QString resolveDatabasePath(const QString& customDbPath = {});
     void close();
     [[nodiscard]] bool isOpen() const;
     bool beginTransaction();

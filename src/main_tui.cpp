@@ -1,5 +1,6 @@
 #include "core/AppController.h"
 #include "core/AppPaths.h"
+#include "core/SingleInstance.h"
 #include "core/TerminationSignals.h"
 #include "tui/TuiApp.h"
 #include <QCommandLineOption>
@@ -7,6 +8,7 @@
 #include <QGuiApplication>
 #include <QLoggingCategory>
 #include <QTextStream>
+#include <memory>
 
 #ifndef GOFI_VERSION
 #define GOFI_VERSION "2.0.11"
@@ -53,6 +55,14 @@ int main(int argc, char* argv[]) {
     parser.process(app);
 
     const QString customDbPath = parser.value(dbOption);
+
+    // One TUI per database (a GUI may run next to it).
+    std::unique_ptr<gofi::SingleInstance> tuiInstance;
+    if (!parser.isSet(listOption) && !(parser.isSet(dbOption) && customDbPath.isEmpty())) {
+        tuiInstance = gofi::claimTuiInstance(customDbPath);
+        if (!tuiInstance) return 1;
+    }
+
     if (parser.isSet(dbOption)) {
         if (customDbPath.isEmpty() || !gofi::DatabaseManager::instance().initialize(customDbPath)) {
             QTextStream err(stderr);

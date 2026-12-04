@@ -1,5 +1,6 @@
 #include "core/AppController.h"
 #include "core/AppPaths.h"
+#include "core/SingleInstance.h"
 #include "core/TerminationSignals.h"
 #include "tui/TuiApp.h"
 #include <QApplication>
@@ -11,6 +12,7 @@
 #include <QQuickStyle>
 #include <QStandardPaths>
 #include <QTextStream>
+#include <memory>
 
 #ifndef GOFI_VERSION
 #define GOFI_VERSION "2.0.11"
@@ -65,6 +67,27 @@ int main(int argc, char* argv[]) {
     parser.process(app);
 
     const QString customDbPath = parser.value(dbOption);
+
+    // One GUI per database: a second start shows the running window instead (the TUI may run next to it).
+    std::unique_ptr<gofi::SingleInstance> singleInstance;
+    if (!parser.isSet(listOption) && !parser.isSet(tuiOption) && !(parser.isSet(dbOption) && customDbPath.isEmpty())) {
+        singleInstance = std::make_unique<gofi::SingleInstance>(gofi::SingleInstance::Kind::Gui,
+                                                                gofi::DatabaseManager::resolveDatabasePath(customDbPath));
+        if (singleInstance->claim() == gofi::SingleInstance::Role::Secondary) {
+            if (singleInstance->activatePrimary(qgetenv("XDG_ACTIVATION_TOKEN"))) return 0;
+            QTextStream err(stderr);
+            err << "Error: Go for It Qt is already running for this database but did not respond.\n";
+            return 1;
+        }
+    }
+
+    // One TUI per database as well, but next to a GUI.
+    std::unique_ptr<gofi::SingleInstance> tuiInstance;
+    if (parser.isSet(tuiOption) && !parser.isSet(listOption) && !(parser.isSet(dbOption) && customDbPath.isEmpty())) {
+        tuiInstance = gofi::claimTuiInstance(customDbPath);
+        if (!tuiInstance) return 1;
+    }
+
     if (parser.isSet(dbOption)) {
         if (customDbPath.isEmpty() || !gofi::DatabaseManager::instance().initialize(customDbPath)) {
             QTextStream err(stderr);
@@ -109,6 +132,15 @@ int main(int argc, char* argv[]) {
         []() { QCoreApplication::exit(-1); },
         Qt::QueuedConnection
     );
+
+    if (singleInstance) {
+        QObject::connect(singleInstance.get(), &gofi::SingleInstance::activationRequested, &controller,
+                         [&controller](const QString& activationToken) {
+            // Qt's Wayland backend activates the window with this token (focus from the launching app).
+            if (!activationToken.isEmpty()) qputenv("XDG_ACTIVATION_TOKEN", activationToken.toUtf8());
+            emit controller.showWindowRequested();
+        });
+    }
 
     QObject::connect(&controller, &gofi::AppController::languageChanged, &engine, &QQmlApplicationEngine::retranslate);
     engine.loadFromModule("GoForIt", "Main");
