@@ -643,6 +643,95 @@ private slots:
         QCOMPARE(button->property("text").toString(), QStringLiteral("⇡ 1"));
     }
 
+    // "Reset to defaults" in the list's status mapping maps every status as for a new list; when the tracker's
+    // statuses cannot be loaded (here: no server URL), by name. The rows show the new value.
+    void testStatusMappingCanBeResetToDefaults() {
+        const QString dbPath = m_testSandbox.filePath(QStringLiteral("qml_reset_mapping.db"));
+        QFile::remove(dbPath);
+        AppController controller(QString(), dbPath);
+        QVariantMap cfg = controller.listManager()->getListConfig(QString());
+        cfg[QStringLiteral("name")] = QStringLiteral("Work");
+        cfg[QStringLiteral("provider")] = QStringLiteral("Jira");
+        cfg[QStringLiteral("serverUrl")] = QString();
+        cfg[QStringLiteral("statusMapping")] = QVariantMap{
+            {QStringLiteral("Under review"), QStringLiteral("done")},
+            {QStringLiteral("Waiting for Info"), QStringLiteral("todo")},
+            {QStringLiteral("_statuses_fetched"), 1}};
+        const QString listId = controller.listManager()->saveListConfig(cfg);
+        QVERIFY(!listId.isEmpty());
+        QCOMPARE(controller.listManager()->getListConfig(listId).value("statusMapping").toMap().value("Under review").toString(), QStringLiteral("done"));
+
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty(QStringLiteral("app"), &controller);
+        const QString srcRoot = QCoreApplication::applicationDirPath() + QStringLiteral("/GoForIt/qml");
+        const QString qmlRoot = m_testSandbox.filePath(QStringLiteral("qml_reset_mapping_qml"));
+        QDir(qmlRoot).removeRecursively();
+        QDirIterator it(srcRoot, {QStringLiteral("*.qml")}, QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString f = it.next();
+            const QString dst = qmlRoot + f.mid(srcRoot.size());
+            QDir().mkpath(QFileInfo(dst).absolutePath());
+            QVERIFY(QFile::copy(f, dst));
+        }
+        QFile host(qmlRoot + QStringLiteral("/ResetHost.qml"));
+        QVERIFY(host.open(QIODevice::WriteOnly));
+        host.write("import QtQuick\nimport QtQuick.Controls\nimport \"dialogs\"\n"
+                   "ApplicationWindow { width: 700; height: 700; visible: true\n"
+                   "  TxtListEditDialog { objectName: \"listEditDialog\" } }\n");
+        host.close();
+        QQmlComponent comp(&engine, QUrl::fromLocalFile(host.fileName()));
+        std::unique_ptr<QObject> root(comp.create());
+        QVERIFY2(root, qPrintable(comp.errorString()));
+        QObject* dialog = root->findChild<QObject*>(QStringLiteral("listEditDialog"));
+        QVERIFY(dialog);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "openForEdit", Q_ARG(QVariant, listId)));
+        QTRY_COMPARE(dialog->property("opened").toBool(), true);
+        QObject* tabBar = root->findChild<QObject*>(QStringLiteral("listEditTabBar"));
+        QVERIFY(tabBar);
+        tabBar->setProperty("currentIndex", 1);  // Statuses: the rows are created when shown
+        QCoreApplication::processEvents();
+        const auto statusCombos = [&]() {
+            QStringList values;
+            QSet<QObject*> all;
+            for (QObject* o : dialog->findChildren<QObject*>()) all.insert(o);
+            if (auto* window = qobject_cast<QQuickWindow*>(root.get())) {  // popup content lives in the overlay
+                QList<QQuickItem*> stack{window->contentItem()};
+                while (!stack.isEmpty()) {
+                    QQuickItem* item = stack.takeLast();
+                    all.insert(item);
+                    stack += item->childItems();
+                }
+            }
+            for (QObject* o : std::as_const(all)) {
+                if (QString::fromLatin1(o->metaObject()->className()).contains(QStringLiteral("ComboBox"))) {
+                    const QString v = o->property("currentValue").toString();
+                    if (v == QLatin1String("done") || v == QLatin1String("todo") || v == QLatin1String("review") || v == QLatin1String("waiting")) {
+                        values << v;
+                    }
+                }
+            }
+            values.sort();
+            return values;
+        };
+        QTRY_COMPARE(statusCombos(), (QStringList{QStringLiteral("done"), QStringLiteral("todo")}));
+        // Bookkeeping keys of the mapping are not listed as statuses.
+        QObject* statusList = root->findChild<QObject*>(QStringLiteral("statusMappingList"));
+        QVERIFY(statusList);
+        QCOMPARE(statusList->property("count").toInt(), 2);
+
+        QObject* resetButton = root->findChild<QObject*>(QStringLiteral("resetStatusMappingButton"));
+        QVERIFY(resetButton);
+        QVERIFY(QMetaObject::invokeMethod(resetButton, "clicked"));
+        QCoreApplication::processEvents();
+        QVariant exported;
+        QVERIFY(QMetaObject::invokeMethod(dialog, "exportStatusMappingObject", Q_RETURN_ARG(QVariant, exported)));
+        const QVariantMap mapping = exported.toMap();
+        QCOMPARE(mapping.value("Under review").toString(), QStringLiteral("review"));
+        QCOMPARE(mapping.value("Waiting for Info").toString(), QStringLiteral("waiting"));
+        QVERIFY(mapping.contains(QStringLiteral("_statuses_fetched")));  // bookkeeping keys stay
+        QTRY_COMPARE(statusCombos(), (QStringList{QStringLiteral("review"), QStringLiteral("waiting")}));
+    }
+
     void testMainWindowOpensTaskDetailsOnDoubleClickAndEnter() {
         const QString dbPath = m_testSandbox.filePath(QStringLiteral("open_details.db"));
         QFile::remove(dbPath);

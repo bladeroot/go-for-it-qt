@@ -710,5 +710,8 @@
   "Dropped: %1 %2": "Descartado: %1 %2",
   "Could not drop entry %1.": "No se pudo descartar la entrada %1.",
   "Nothing is waiting for the tracker.": "No hay nada pendiente para el tracker.",
-  "Sent again after each successful sync of their list. `:pending send` sends now, `:pending drop <n>` drops an entry.": "Se reenvía tras cada sincronización correcta de su lista. `:pending send` envía ahora, `:pending drop <n>` descarta una entrada."
+  "Sent again after each successful sync of their list. `:pending send` sends now, `:pending drop <n>` drops an entry.": "Se reenvía tras cada sincronización correcta de su lista. `:pending send` envía ahora, `:pending drop <n>` descarta una entrada.",
+  "Reset to defaults": "Restablecer valores predeterminados",
+  "Map every status as a new list would": "Asignar cada estado como en una lista nueva",
+  "Reset by status name (%1)": "Restablecido por nombre de estado (%1)"
 }

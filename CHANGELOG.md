@@ -16,7 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Related tasks for Redmine (parent and relations; the sync asks for `include=relations` unless the list query has its own `include=`), GitLab merge requests and GitHub pull requests (the issues they close with "Closes #12", "fixes group/proj#3" and similar). The other side of a link is shown too: an issue lists the merge request that closes it, a parent its sub-tasks, a blocked task what blocks it.
 
+- "Reset to defaults" in a list's status mapping: the tracker's statuses are loaded again without the custom mapping, or, when they cannot be loaded, the listed statuses are mapped by name.
+
 ### Fixed
+- The status mapping of a Redmine list listed the internal `_statuses_fetched` entry as a status.
 - A status changed locally is no longer undone by the next sync while the tracker still reports the same status; this covers trackers that cannot express it (GitHub has no "waiting") and changes that are not sent. When the status changes on the tracker, the tracker's status applies.
 
 ### Changed

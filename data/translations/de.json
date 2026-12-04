@@ -710,5 +710,8 @@
   "Dropped: %1 %2": "Verworfen: %1 %2",
   "Could not drop entry %1.": "Eintrag %1 konnte nicht verworfen werden.",
   "Nothing is waiting for the tracker.": "Nichts wartet auf den Tracker.",
-  "Sent again after each successful sync of their list. `:pending send` sends now, `:pending drop <n>` drops an entry.": "Wird nach jeder erfolgreichen Synchronisierung der Liste erneut gesendet. `:pending send` sendet jetzt, `:pending drop <n>` verwirft einen Eintrag."
+  "Sent again after each successful sync of their list. `:pending send` sends now, `:pending drop <n>` drops an entry.": "Wird nach jeder erfolgreichen Synchronisierung der Liste erneut gesendet. `:pending send` sendet jetzt, `:pending drop <n>` verwirft einen Eintrag.",
+  "Reset to defaults": "Auf Standard zurücksetzen",
+  "Map every status as a new list would": "Jeden Status wie bei einer neuen Liste zuordnen",
+  "Reset by status name (%1)": "Nach Statusnamen zurückgesetzt (%1)"
 }

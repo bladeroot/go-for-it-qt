@@ -710,5 +710,8 @@
   "Dropped: %1 %2": "Відкинуто: %1 %2",
   "Could not drop entry %1.": "Не вдалося відкинути запис %1.",
   "Nothing is waiting for the tracker.": "Нічого не очікує відправки в трекер.",
-  "Sent again after each successful sync of their list. `:pending send` sends now, `:pending drop <n>` drops an entry.": "Надсилаються повторно після кожної успішної синхронізації їхнього списку. `:pending send` надсилає зараз, `:pending drop <n>` відкидає запис."
+  "Sent again after each successful sync of their list. `:pending send` sends now, `:pending drop <n>` drops an entry.": "Надсилаються повторно після кожної успішної синхронізації їхнього списку. `:pending send` надсилає зараз, `:pending drop <n>` відкидає запис.",
+  "Reset to defaults": "Скинути до типових",
+  "Map every status as a new list would": "Зіставити всі статуси так, як для нового списку",
+  "Reset by status name (%1)": "Скинуто за назвами статусів (%1)"
 }

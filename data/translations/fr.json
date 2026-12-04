@@ -710,5 +710,8 @@
   "Dropped: %1 %2": "Supprimé : %1 %2",
   "Could not drop entry %1.": "Impossible de supprimer l'entrée %1.",
   "Nothing is waiting for the tracker.": "Rien n'attend le tracker.",
-  "Sent again after each successful sync of their list. `:pending send` sends now, `:pending drop <n>` drops an entry.": "Renvoyé après chaque synchronisation réussie de la liste. `:pending send` envoie maintenant, `:pending drop <n>` supprime une entrée."
+  "Sent again after each successful sync of their list. `:pending send` sends now, `:pending drop <n>` drops an entry.": "Renvoyé après chaque synchronisation réussie de la liste. `:pending send` envoie maintenant, `:pending drop <n>` supprime une entrée.",
+  "Reset to defaults": "Réinitialiser par défaut",
+  "Map every status as a new list would": "Associer chaque statut comme pour une nouvelle liste",
+  "Reset by status name (%1)": "Réinitialisé d'après le nom des statuts (%1)"
 }

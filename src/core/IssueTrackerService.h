@@ -114,6 +114,10 @@ public:
                                          const QVariantMap& existingMapping = {});
 
     // Fetch / default remote priorities for mapping UI
+    // The local status a remote status name gets without a custom mapping (no tracker category known).
+    Q_INVOKABLE QString defaultLocalStatus(const QString& remoteStatus) const {
+        return mapRemoteStatusToLocal(remoteStatus, QString(), QVariantMap());
+    }
     Q_INVOKABLE QVariantList defaultPrioritiesForProvider(const QString& provider,
                                                           const QVariantMap& existingMapping = {}) const;
     Q_INVOKABLE void fetchRemotePriorities(const QString& provider,

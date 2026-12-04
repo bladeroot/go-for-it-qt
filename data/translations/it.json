@@ -710,5 +710,8 @@
   "Dropped: %1 %2": "Scartato: %1 %2",
   "Could not drop entry %1.": "Impossibile scartare la voce %1.",
   "Nothing is waiting for the tracker.": "Niente in attesa del tracker.",
-  "Sent again after each successful sync of their list. `:pending send` sends now, `:pending drop <n>` drops an entry.": "Reinviato dopo ogni sincronizzazione riuscita della lista. `:pending send` invia ora, `:pending drop <n>` scarta una voce."
+  "Sent again after each successful sync of their list. `:pending send` sends now, `:pending drop <n>` drops an entry.": "Reinviato dopo ogni sincronizzazione riuscita della lista. `:pending send` invia ora, `:pending drop <n>` scarta una voce.",
+  "Reset to defaults": "Ripristina predefiniti",
+  "Map every status as a new list would": "Associa ogni stato come per una nuova lista",
+  "Reset by status name (%1)": "Ripristinato in base al nome dello stato (%1)"
 }

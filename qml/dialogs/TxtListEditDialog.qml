@@ -15,6 +15,20 @@ Dialog {
     property string editingId: ""
     property var currentStatusMapping: ({})
     property var currentPriorityMapping: ({})
+    property bool statusResetPending: false
+
+    // Back to the default mapping: the tracker's statuses are loaded again without the custom mapping (so
+    // their categories count); if they cannot be loaded, the listed statuses are mapped by name.
+    function resetStatusMapping() {
+        statusResetPending = true
+        statusFetchLabel.text = qsTr("Loading statuses...")
+        let keep = {}
+        for (let k in currentStatusMapping) {
+            if (k.startsWith("_")) keep[k] = currentStatusMapping[k]
+        }
+        app.issueTracker.fetchRemoteStatuses(selectedProvider, serverUrlField.text.trim(), serverUserField.text.trim(),
+                                             apiTokenField.text.trim(), keep)
+    }
     signal conflictDetected(var config, string conflictMessage)
 
     readonly property string selectedProvider: {
@@ -61,7 +75,7 @@ Dialog {
         currentStatusMapping = mappingObj || ({})
         const keys = Object.keys(currentStatusMapping)
         for (let i = 0; i < keys.length; ++i) {
-            if (keys[i].startsWith("_id_")) continue
+            if (keys[i].startsWith("_")) continue  // bookkeeping ("_id_<name>", "_statuses_fetched"), not statuses
             statusMappingModel.append({
                 remoteName: keys[i],
                 localStatus: currentStatusMapping[keys[i]],
@@ -128,6 +142,7 @@ Dialog {
     Connections {
         target: app.issueTracker
         function onRemoteStatusesLoaded(statuses) {
+            listEditDialog.statusResetPending = false
             statusMappingModel.clear()
             for (let i = 0; i < statuses.length; ++i) {
                 statusMappingModel.append({
@@ -139,6 +154,15 @@ Dialog {
             statusFetchLabel.text = qsTr("Loaded %1 statuses.").arg(statuses.length)
         }
         function onRemoteStatusesError(err) {
+            if (listEditDialog.statusResetPending) {
+                listEditDialog.statusResetPending = false
+                for (let i = 0; i < statusMappingModel.count; ++i) {
+                    statusMappingModel.setProperty(i, "localStatus",
+                        app.issueTracker.defaultLocalStatus(statusMappingModel.get(i).remoteName))
+                }
+                statusFetchLabel.text = qsTr("Reset by status name (%1)").arg(err)
+                return
+            }
             statusFetchLabel.text = err
         }
         function onRemotePrioritiesLoaded(priorities) {
@@ -243,6 +267,7 @@ Dialog {
 
         TabBar {
             id: editTabBar
+            objectName: "listEditTabBar"
             Layout.fillWidth: true
             TabButton { text: qsTr("General & Sync") }
             TabButton {
@@ -446,6 +471,14 @@ Dialog {
                             )
                         }
                     }
+                    Button {
+                        objectName: "resetStatusMappingButton"
+                        text: qsTr("Reset to defaults")
+                        enabled: statusMappingModel.count > 0
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Map every status as a new list would")
+                        onClicked: listEditDialog.resetStatusMapping()
+                    }
                     Label {
                         id: statusFetchLabel
                         Layout.fillWidth: true
@@ -464,6 +497,7 @@ Dialog {
                 }
 
                 ListView {
+                    objectName: "statusMappingList"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
@@ -491,14 +525,8 @@ Dialog {
                             model: listEditDialog.localStatusOptions
                             textRole: "label"
                             valueRole: "id"
-                            Component.onCompleted: {
-                                for (let i = 0; i < listEditDialog.localStatusOptions.length; ++i) {
-                                    if (listEditDialog.localStatusOptions[i].id === localStatus) {
-                                        currentIndex = i
-                                        break
-                                    }
-                                }
-                            }
+                            // Bound, so a reset of the mapping shows in the row.
+                            currentIndex: listEditDialog.localStatusOptions.findIndex(o => o.id === localStatus)
                             onActivated: function(idx) {
                                 statusMappingModel.setProperty(index, "localStatus", listEditDialog.localStatusOptions[idx].id)
                             }
