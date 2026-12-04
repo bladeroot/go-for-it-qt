@@ -76,6 +76,15 @@ AppController::AppController(const QString& logFilePath, const QString& customDb
     m_waitingProxy.setStatusGroup(QStringLiteral("waiting"));
     m_onHoldProxy.setSourceModel(m_taskManager.todoModel());
     m_onHoldProxy.setStatusGroup(QStringLiteral("on_hold"));
+    // One order for all task views, from the settings (GUI and TUI change it there).
+    const auto applyTaskSort = [this]() {
+        for (TaskFilterProxyModel* proxy : {&m_todoProxy, &m_doneProxy, &m_waitingProxy, &m_onHoldProxy}) {
+            proxy->setSortDescending(m_settings.taskSortDescending());
+            proxy->setSortKey(m_settings.taskSortKey());
+        }
+    };
+    applyTaskSort();
+    connect(&m_settings, &SettingsManager::taskSortChanged, this, applyTaskSort);
 
     connect(&m_timer, &TaskTimer::timerStopped, this, &AppController::onTimerStopped);
     connect(&m_timer, &TaskTimer::timerFinished, this, [this](bool wasBreak) {
@@ -970,6 +979,7 @@ bool AppController::removeTask(int view, int proxyRow) {
 }
 
 void AppController::moveTaskRow(int view, int fromProxyRow, int toProxyRow) {
+    if (!proxyFor(view).sortKey().isEmpty()) return;  // a sorted view has no manual order to change
     const bool fromDoneList = view == DoneView;
     TaskFilterProxyModel& proxy = proxyFor(view);
     TaskStoreModel* store = fromDoneList ? m_taskManager.doneModel() : m_taskManager.todoModel();

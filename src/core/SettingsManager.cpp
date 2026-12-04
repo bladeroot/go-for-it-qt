@@ -1,4 +1,5 @@
 #include "SettingsManager.h"
+#include "../todotxt/TaskFilterProxyModel.h"
 #include "DatabaseManager.h"
 #include <QGuiApplication>
 #include <QLocale>
@@ -469,6 +470,28 @@ void SettingsManager::setStartInTray(bool value) {
         setTrayIndicatorEnabled(true);
     }
     emit startupBehaviorChanged();
+}
+
+QString SettingsManager::taskSortKey() const {
+    const QString key = m_settings.value(QStringLiteral("View/task_sort_key")).toString();
+    return TaskFilterProxyModel::sortKeys().contains(key) ? key : QString();
+}
+
+void SettingsManager::setTaskSortKey(const QString& key) {
+    const QString norm = TaskFilterProxyModel::sortKeys().contains(key.trimmed().toLower()) ? key.trimmed().toLower() : QString();
+    if (taskSortKey() == norm) return;
+    m_settings.setValue(QStringLiteral("View/task_sort_key"), norm);
+    emit taskSortChanged();
+}
+
+bool SettingsManager::taskSortDescending() const {
+    return m_settings.value(QStringLiteral("View/task_sort_descending"), false).toBool();
+}
+
+void SettingsManager::setTaskSortDescending(bool descending) {
+    if (taskSortDescending() == descending) return;
+    m_settings.setValue(QStringLiteral("View/task_sort_descending"), descending);
+    emit taskSortChanged();
 }
 
 int SettingsManager::autoSyncIntervalMinutes() const {

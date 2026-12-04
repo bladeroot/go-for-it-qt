@@ -853,6 +853,90 @@ private slots:
         QCOMPARE(controller.todoProxyModel()->rowCount(), 2);
     }
 
+    // The due-filter row's sort selector orders the views through app.settings, the direction button appears
+    // only while sorted, and the drag handles hide while sorted (there is no manual order to change).
+    void testSortSelectorOrdersTasksAndHidesDragHandles() {
+        const QString dbPath = m_testSandbox.filePath(QStringLiteral("qml_sort.db"));
+        QFile::remove(dbPath);
+        AppController controller(QString(), dbPath);
+        controller.settings()->setTaskSortKey(QString());
+        controller.settings()->setTaskSortDescending(false);
+        const QString listId = controller.listManager()->addList(QStringLiteral("Sort"));
+        controller.selectListById(listId);
+        while (controller.todoProxyModel()->rowCount() > 0) QVERIFY(controller.removeTask(AppController::TodoView, 0));
+        controller.addNewTask(QStringLiteral("(B) bravo"));
+        controller.addNewTask(QStringLiteral("(A) alpha"));
+        controller.setShowingOverview(false);
+
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty(QStringLiteral("app"), &controller);
+        engine.rootContext()->setContextProperty(QStringLiteral("showAboutOnStart"), false);
+        const QString srcRoot = QCoreApplication::applicationDirPath() + QStringLiteral("/GoForIt/qml");
+        const QString qmlRoot = m_testSandbox.filePath(QStringLiteral("qml_sort_qml"));
+        QDir(qmlRoot).removeRecursively();
+        QDirIterator it(srcRoot, {QStringLiteral("*.qml")}, QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString f = it.next();
+            const QString dst = qmlRoot + f.mid(srcRoot.size());
+            QDir().mkpath(QFileInfo(dst).absolutePath());
+            QVERIFY(QFile::copy(f, dst));
+        }
+        QQmlComponent comp(&engine, QUrl::fromLocalFile(qmlRoot + QStringLiteral("/Main.qml")));
+        std::unique_ptr<QObject> root(comp.create());
+        QVERIFY2(root, qPrintable(comp.errorString()));
+        QWindow* mainWindow = qobject_cast<QWindow*>(root.get());
+        QVERIFY(mainWindow);
+        mainWindow->show();
+        QCoreApplication::processEvents();
+
+        const auto itemsNamed = [&](const QString& name) {
+            QList<QQuickItem*> found;
+            QList<QQuickItem*> stack{qobject_cast<QQuickWindow*>(root.get())->contentItem()};
+            while (!stack.isEmpty()) {
+                QQuickItem* item = stack.takeLast();
+                if (item->objectName() == name) found << item;
+                stack += item->childItems();
+            }
+            return found;
+        };
+        const auto visibleHandles = [&]() {
+            int n = 0;
+            for (QQuickItem* h : itemsNamed(QStringLiteral("taskDragHandle"))) n += h->isVisible() ? 1 : 0;
+            return n;
+        };
+        const auto firstTitle = [&]() {
+            return controller.todoProxyModel()->data(controller.todoProxyModel()->index(0, 0), TaskStoreModel::DescriptionRole).toString();
+        };
+        QTRY_VERIFY(visibleHandles() >= 2);
+        QCOMPARE(firstTitle(), QStringLiteral("bravo"));
+
+        QList<QQuickItem*> combos = itemsNamed(QStringLiteral("taskSortCombo"));
+        QList<QQuickItem*> buttons = itemsNamed(QStringLiteral("taskSortDirectionButton"));
+        QVERIFY(!combos.isEmpty() && !buttons.isEmpty());
+        QQuickItem* combo = combos.first();
+        const QStringList keys = combo->property("keys").toStringList();
+        QCOMPARE(combo->property("currentIndex").toInt(), 0);
+        for (QQuickItem* b : buttons) QCOMPARE(b->property("visible").toBool(), false);
+
+        QVERIFY(QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, int(keys.indexOf(QStringLiteral("priority"))))));
+        QCOMPARE(controller.settings()->taskSortKey(), QStringLiteral("priority"));
+        QCOMPARE(firstTitle(), QStringLiteral("alpha"));
+        QTRY_COMPARE(visibleHandles(), 0);
+        QTRY_VERIFY(std::any_of(buttons.cbegin(), buttons.cend(), [](QQuickItem* b) { return b->isVisible(); }));
+        for (QQuickItem* c : itemsNamed(QStringLiteral("taskSortCombo"))) {
+            QCOMPARE(c->property("currentIndex").toInt(), int(keys.indexOf(QStringLiteral("priority"))));  // every view shows it
+        }
+
+        QQuickItem* button = *std::find_if(buttons.cbegin(), buttons.cend(), [](QQuickItem* b) { return b->isVisible(); });
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QVERIFY(controller.settings()->taskSortDescending());
+        QCOMPARE(firstTitle(), QStringLiteral("bravo"));
+
+        QVERIFY(QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, 0)));
+        QCOMPARE(controller.settings()->taskSortKey(), QString());
+        QTRY_VERIFY(visibleHandles() >= 2);
+    }
+
     void testMainWindowOpensTaskDetailsOnDoubleClickAndEnter() {
         const QString dbPath = m_testSandbox.filePath(QStringLiteral("open_details.db"));
         QFile::remove(dbPath);

@@ -722,5 +722,21 @@
   "Gave up sending a change of %1 to %2 after %3 attempts.": "Senden einer Änderung von %1 an %2 nach %3 Versuchen aufgegeben.",
   "Failed to update %1 on %2: %3": "%1 konnte auf %2 nicht aktualisiert werden: %3",
   "Updated %1 on %2.": "%1 auf %2 aktualisiert.",
-  "no VTODO in the calendar object": "kein VTODO im Kalenderobjekt"
+  "no VTODO in the calendar object": "kein VTODO im Kalenderobjekt",
+  "Manual order": "Eigene Reihenfolge",
+  "By tracker": "Nach Tracker",
+  "By number": "Nach Nummer",
+  "By status": "Nach Status",
+  "By priority": "Nach Priorität",
+  "By due date": "Nach Fälligkeit",
+  "By title": "Nach Titel",
+  "By type": "Nach Typ",
+  "Ascending": "Aufsteigend",
+  "Descending": "Absteigend",
+  "Tasks in the manual order.": "Aufgaben in eigener Reihenfolge.",
+  "Tasks sorted by %1, descending.": "Aufgaben nach %1 sortiert, absteigend.",
+  "Tasks sorted by %1.": "Aufgaben nach %1 sortiert.",
+  "Usage: :sort tracker|key|status|priority|due|title|type [desc], or :sort off": "Verwendung: :sort tracker|key|status|priority|due|title|type [desc] oder :sort off",
+  "The list is sorted; :sort off restores the manual order to move tasks.": "Die Liste ist sortiert; :sort off stellt die eigene Reihenfolge wieder her, um Aufgaben zu verschieben.",
+  "  :sort <field> [desc] / :sort off  Order by tracker, key, status, priority, due, title or type / manual order": "  :sort <Feld> [desc] / :sort off   Nach Tracker, Schlüssel, Status, Priorität, Fälligkeit, Titel oder Typ / eigene Reihenfolge"
 }

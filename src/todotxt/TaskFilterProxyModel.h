@@ -16,6 +16,10 @@ class TaskFilterProxyModel : public QSortFilterProxyModel {
     Q_PROPERTY(QString statusGroup READ statusGroup WRITE setStatusGroup NOTIFY statusGroupChanged)
     Q_PROPERTY(QString dueFilter READ dueFilter WRITE setDueFilter NOTIFY dueFilterChanged)
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
+    // Empty: the list's own (manual) order; else one of sortKeys(). Ties keep the manual order, and tasks
+    // without a value (no key, priority, due date, type) stay at the end in both directions.
+    Q_PROPERTY(QString sortKey READ sortKey WRITE setSortKey NOTIFY sortChanged)
+    Q_PROPERTY(bool sortDescending READ sortDescending WRITE setSortDescending NOTIFY sortChanged)
 
 public:
     enum class PrioConstraintType {
@@ -53,6 +57,14 @@ public:
     [[nodiscard]] QDate referenceDate() const { return m_referenceDate.isValid() ? m_referenceDate : QDate::currentDate(); }
     void setReferenceDate(const QDate& date);
 
+    // "tracker" (provider, list, then key), "key" (project, then number: HQD-9 before HQD-10), "status"
+    // (workflow order), "priority", "due", "title", "type".
+    static QStringList sortKeys();
+    [[nodiscard]] QString sortKey() const { return m_sortKey; }
+    void setSortKey(const QString& key);
+    [[nodiscard]] bool sortDescending() const { return m_sortDescending; }
+    void setSortDescending(bool descending);
+
     Q_INVOKABLE int mapToSourceRow(int proxyRow) const;
     Q_INVOKABLE int mapFromSourceRow(int sourceRow) const;
 
@@ -63,9 +75,11 @@ signals:
     void statusGroupChanged();
     void dueFilterChanged();
     void countChanged();
+    void sortChanged();
 
 protected:
     [[nodiscard]] bool filterAcceptsRow(int sourceRow, const QModelIndex& sourceParent) const override;
+    [[nodiscard]] bool lessThan(const QModelIndex& left, const QModelIndex& right) const override;
 
 private:
     void parsePriorityConstraint(const QString& expr);
@@ -77,6 +91,8 @@ private:
     QString m_statusGroup;
     QString m_dueFilter;
     QDate m_referenceDate;
+    QString m_sortKey;
+    bool m_sortDescending = false;
     QVector<TxtPart> m_searchParts;
     std::optional<PrioConstraint> m_prioConstraint;
 };

@@ -283,6 +283,84 @@ private slots:
         QCOMPARE(ctrl.pendingRemoteChanges().first().toMap().value("key").toString(), QStringLiteral("PEND-2"));
     }
 
+    // :sort <field> [desc] orders the views through the shared setting, J / K then explain that a sorted list
+    // has no manual order instead of moving, :sort off brings the manual order (and J) back, and a bad field
+    // shows the usage.
+    void testTuiSortCommandOrdersViewsAndBlocksManualMoves() {
+        AppController ctrl(QString(), m_testSandbox.filePath(QStringLiteral("sort_tui.db")));
+        ctrl.settings()->setTaskSortKey(QString());
+        const QString listId = ctrl.listManager()->addList(QStringLiteral("Sorted"));
+        ctrl.selectListById(listId);
+        while (ctrl.todoProxyModel()->rowCount() > 0) QVERIFY(ctrl.removeTask(false, 0));
+        ctrl.addNewTask(QStringLiteral("(C) first"));
+        ctrl.addNewTask(QStringLiteral("(A) second"));
+        ctrl.addNewTask(QStringLiteral("(B) third"));
+        auto* proxy = ctrl.todoProxyModel();
+        const auto order = [&]() {
+            QStringList out;
+            for (int r = 0; r < proxy->rowCount(); ++r) {
+                out << proxy->data(proxy->index(r, 0), TaskStoreModel::DescriptionRole).toString().section(QLatin1Char(' '), -1);
+            }
+            return out;
+        };
+        const QStringList manual = order();
+        QCOMPARE(manual.size(), 3);
+
+        QStringList sortedOrder;
+        QStringList afterJ;
+        QString keyAfterSort;
+        bool descAfterSort = false;
+        QString keyAfterBad;
+        QStringList afterOff;
+        QString screen;
+        QString usageScreen;
+        {
+            PtyTerminal term;
+            QVERIFY(term.open(30, 120));
+            TuiApp tui(&ctrl);
+            QVERIFY(tui.start());
+            QTest::qWait(100);
+            term.takeOutput();
+            term.type(":sort priority desc\r");
+            QTest::qWait(200);
+            keyAfterSort = ctrl.settings()->taskSortKey();
+            descAfterSort = ctrl.settings()->taskSortDescending();
+            sortedOrder = order();
+            term.takeOutput();
+            term.type("J");
+            QTest::qWait(200);
+            afterJ = order();
+            screen = QString::fromUtf8(term.takeOutput());
+            term.type(":sort bogus\r");
+            QTest::qWait(200);
+            keyAfterBad = ctrl.settings()->taskSortKey();
+            usageScreen = QString::fromUtf8(term.takeOutput());
+            term.type(":sort off\r");
+            QTest::qWait(200);
+            afterOff = order();
+            term.type("J");
+            QTest::qWait(200);
+        }
+        const QRegularExpression ansi(QStringLiteral("\x1b\\[[0-9;?]*[A-Za-z]"));
+        screen.remove(ansi);
+        usageScreen.remove(ansi);
+
+        QCOMPARE(keyAfterSort, QStringLiteral("priority"));
+        QVERIFY(descAfterSort);
+        QCOMPARE(sortedOrder, (QStringList{QStringLiteral("first"), QStringLiteral("third"), QStringLiteral("second")}));
+        QCOMPARE(afterJ, sortedOrder);
+        const QString notice = QCoreApplication::translate("TuiTaskListView",
+            "The list is sorted; :sort off restores the manual order to move tasks.");
+        QVERIFY2(screen.contains(notice.left(30)), qPrintable(screen));
+        QCOMPARE(keyAfterBad, QStringLiteral("priority"));
+        const QString usage = QCoreApplication::translate("TuiCommandHandler",
+            "Usage: :sort tracker|key|status|priority|due|title|type [desc], or :sort off");
+        QVERIFY2(usageScreen.contains(usage.left(30)), qPrintable(usageScreen));
+        QCOMPARE(afterOff, manual);
+        QCOMPARE(ctrl.settings()->taskSortKey(), QString());
+        QCOMPARE(order(), (QStringList{manual.at(1), manual.at(0), manual.at(2)}));  // J moved the first task down
+    }
+
     // Waiting (review, waiting for a reply) and On Hold (blocked, paused) are tabs 4 and 5. The status picker
     // sets "waiting" with 7/w and "blocked" with 8/b; actions in those tabs reach the task shown there; the
     // tab row falls back to short names on an 80-column terminal instead of cutting off the last tabs.

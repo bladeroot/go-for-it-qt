@@ -722,5 +722,21 @@
   "Gave up sending a change of %1 to %2 after %3 attempts.": "Invio di una modifica di %1 a %2 abbandonato dopo %3 tentativi.",
   "Failed to update %1 on %2: %3": "Impossibile aggiornare %1 su %2: %3",
   "Updated %1 on %2.": "%1 aggiornato su %2.",
-  "no VTODO in the calendar object": "nessun VTODO nell'oggetto del calendario"
+  "no VTODO in the calendar object": "nessun VTODO nell'oggetto del calendario",
+  "Manual order": "Ordine manuale",
+  "By tracker": "Per tracker",
+  "By number": "Per numero",
+  "By status": "Per stato",
+  "By priority": "Per priorità",
+  "By due date": "Per scadenza",
+  "By title": "Per titolo",
+  "By type": "Per tipo",
+  "Ascending": "Crescente",
+  "Descending": "Decrescente",
+  "Tasks in the manual order.": "Attività nell'ordine manuale.",
+  "Tasks sorted by %1, descending.": "Attività ordinate per %1, decrescente.",
+  "Tasks sorted by %1.": "Attività ordinate per %1.",
+  "Usage: :sort tracker|key|status|priority|due|title|type [desc], or :sort off": "Uso: :sort tracker|key|status|priority|due|title|type [desc] oppure :sort off",
+  "The list is sorted; :sort off restores the manual order to move tasks.": "L'elenco è ordinato; :sort off ripristina l'ordine manuale per spostare le attività.",
+  "  :sort <field> [desc] / :sort off  Order by tracker, key, status, priority, due, title or type / manual order": "  :sort <campo> [desc] / :sort off  Ordina per tracker, chiave, stato, priorità, scadenza, titolo o tipo / ordine manuale"
 }

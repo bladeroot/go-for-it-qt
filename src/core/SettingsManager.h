@@ -43,6 +43,9 @@ class SettingsManager : public QObject {
     Q_PROPERTY(int windowY READ windowY WRITE setWindowY NOTIFY windowGeometryChanged)
     Q_PROPERTY(bool startMinimized READ startMinimized WRITE setStartMinimized NOTIFY startupBehaviorChanged)
     Q_PROPERTY(bool startInTray READ startInTray WRITE setStartInTray NOTIFY startupBehaviorChanged)
+    // Order of the task views (TaskFilterProxyModel::sortKeys(); empty: manual order), shared by GUI and TUI.
+    Q_PROPERTY(QString taskSortKey READ taskSortKey WRITE setTaskSortKey NOTIFY taskSortChanged)
+    Q_PROPERTY(bool taskSortDescending READ taskSortDescending WRITE setTaskSortDescending NOTIFY taskSortChanged)
     Q_PROPERTY(int autoSyncIntervalMinutes READ autoSyncIntervalMinutes WRITE setAutoSyncIntervalMinutes NOTIFY autoSyncChanged)
     Q_PROPERTY(bool notifyOnTaskChanges READ notifyOnTaskChanges WRITE setNotifyOnTaskChanges NOTIFY soundSettingsChanged)
     Q_PROPERTY(bool notifyTaskChangesSound READ notifyTaskChangesSound WRITE setNotifyTaskChangesSound NOTIFY soundSettingsChanged)
@@ -195,6 +198,10 @@ public:
 
     [[nodiscard]] bool startInTray() const;
     void setStartInTray(bool value);
+    [[nodiscard]] QString taskSortKey() const;
+    void setTaskSortKey(const QString& key);
+    [[nodiscard]] bool taskSortDescending() const;
+    void setTaskSortDescending(bool descending);
 
     [[nodiscard]] int autoSyncIntervalMinutes() const;
     void setAutoSyncIntervalMinutes(int minutes);
@@ -233,6 +240,7 @@ public:
     void setHookTaskCompletedCommand(const QString& cmd);
 
 signals:
+    void taskSortChanged();
     void timerDurationChanged();
     void reminderTimeChanged();
     void timerModeChanged();

@@ -722,5 +722,21 @@
   "Gave up sending a change of %1 to %2 after %3 attempts.": "Не вдалося надіслати зміну %1 у %2 після %3 спроб.",
   "Failed to update %1 on %2: %3": "Не вдалося оновити %1 у %2: %3",
   "Updated %1 on %2.": "Оновлено %1 у %2.",
-  "no VTODO in the calendar object": "в об'єкті календаря немає VTODO"
+  "no VTODO in the calendar object": "в об'єкті календаря немає VTODO",
+  "Manual order": "Власний порядок",
+  "By tracker": "За трекером",
+  "By number": "За номером",
+  "By status": "За статусом",
+  "By priority": "За пріоритетом",
+  "By due date": "За терміном",
+  "By title": "За назвою",
+  "By type": "За типом",
+  "Ascending": "За зростанням",
+  "Descending": "За спаданням",
+  "Tasks in the manual order.": "Задачі у власному порядку.",
+  "Tasks sorted by %1, descending.": "Задачі відсортовано за %1, за спаданням.",
+  "Tasks sorted by %1.": "Задачі відсортовано за %1.",
+  "Usage: :sort tracker|key|status|priority|due|title|type [desc], or :sort off": "Використання: :sort tracker|key|status|priority|due|title|type [desc] або :sort off",
+  "The list is sorted; :sort off restores the manual order to move tasks.": "Список відсортовано; :sort off повертає власний порядок, щоб переміщати задачі.",
+  "  :sort <field> [desc] / :sort off  Order by tracker, key, status, priority, due, title or type / manual order": "  :sort <поле> [desc] / :sort off   Порядок за трекером, ключем, статусом, пріоритетом, терміном, назвою чи типом / власний"
 }

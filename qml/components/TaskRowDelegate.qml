@@ -34,6 +34,7 @@ ItemDelegate {
     property int taskView: 0  // AppController.TaskView
     readonly property bool isDoneList: taskView === 1
     property bool isSelectedActive: false
+    property bool reorderEnabled: true  // false while the view is sorted: no manual order to drag
     property bool editing: false
 
     signal rowClicked()
@@ -96,10 +97,11 @@ ItemDelegate {
 
         Label {
             id: dragHandle
+            objectName: "taskDragHandle"
             text: "⋮⋮"
             opacity: rowDelegate.hovered ? 0.8 : 0.35
             font.bold: true
-            visible: !rowDelegate.editing && rowDelegate.totalCount > 1
+            visible: !rowDelegate.editing && rowDelegate.totalCount > 1 && rowDelegate.reorderEnabled
 
             MouseArea {
                 id: dragArea

@@ -202,6 +202,10 @@ TaskListKeyResult TuiTaskListView::handleKey(const QByteArray& seq, QString& sta
     }
 
     // Reorder task down/up: J / K
+    if ((seq == "J" || seq == "K") && m_app && !m_app->proxyFor(currentTaskView()).sortKey().isEmpty()) {
+        statusMessage = tr("The list is sorted; :sort off restores the manual order to move tasks.");
+        return TaskListKeyResult::Handled;
+    }
     if (seq == "J") {
         if (count > 1 && m_selectedRow < count - 1 && m_app) {
             m_app->moveTaskRow(currentTaskView(), m_selectedRow, m_selectedRow + 1);
@@ -541,7 +545,8 @@ QString TuiTaskListView::renderHelp(int bodyRows, int cols) const {
         tr("  p / Ctrl+e / Ctrl+y               Toggle preview pane (p), scroll description/comments (Ctrl+e/y)"),
         tr("  / and :                           Search tasks (/) or Ex commands (:sync, :sort, :dnd, :hooks, :hook test, :q)"),
         tr("  /type:bug                         Search by tracker issue type (Bug, Story, a Redmine tracker, merge request...)"),
-        tr("  :pending [send | drop <n>]        Show changes waiting for the tracker, send them now, or drop entry n")
+        tr("  :pending [send | drop <n>]        Show changes waiting for the tracker, send them now, or drop entry n"),
+        tr("  :sort <field> [desc] / :sort off  Order by tracker, key, status, priority, due, title or type / manual order")
     };
     for (int r = 0; r < bodyRows; ++r) {
         if (r < helpLines.size()) {

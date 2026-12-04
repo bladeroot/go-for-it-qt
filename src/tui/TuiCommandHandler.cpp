@@ -40,6 +40,28 @@ void TuiCommandHandler::execute(const QString& cmdLine) {
         m_tui->m_statusMessage = tr("Tasks sorted by priority.");
         return;
     }
+    if (cmdLine.startsWith(QStringLiteral("sort "))) {
+        // :sort <tracker|key|status|priority|due|title|type> [desc|asc] — the views' order (kept in the
+        // settings, shared with the GUI); :sort off — back to the manual order.
+        const QStringList args = cmdLine.mid(5).trimmed().toLower().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        SettingsManager* settings = m_tui->m_app->settings();
+        const QString key = args.value(0) == QStringLiteral("number") ? QStringLiteral("key") : args.value(0);
+        if (key == QStringLiteral("off") || key == QStringLiteral("manual")) {
+            settings->setTaskSortKey(QString());
+            m_tui->m_statusMessage = tr("Tasks in the manual order.");
+        } else if (TaskFilterProxyModel::sortKeys().contains(key)
+                   && (args.size() == 1 || (args.size() == 2 && (args[1] == QStringLiteral("desc") || args[1] == QStringLiteral("asc"))))) {
+            settings->setTaskSortDescending(args.value(1) == QStringLiteral("desc"));
+            settings->setTaskSortKey(key);
+            m_tui->m_statusMessage = (settings->taskSortDescending() ? tr("Tasks sorted by %1, descending.")
+                                                                      : tr("Tasks sorted by %1.")).arg(key);
+        } else {
+            m_tui->m_statusMessage = tr("Usage: :sort tracker|key|status|priority|due|title|type [desc], or :sort off");
+            return;
+        }
+        m_tui->clampSelection();
+        return;
+    }
     if (cmdLine == QStringLiteral("clear")) {
         m_tui->m_app->clearDoneTasks();
         m_tui->clampSelection();

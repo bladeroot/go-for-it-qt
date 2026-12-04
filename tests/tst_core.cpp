@@ -3815,6 +3815,104 @@ private slots:
         QVERIFY(probe.waitForConnected(2000));
     }
 
+    // The task views can be sorted by tracker, key (numbers in numeric order), status, priority, due date, title
+    // and type, in both directions; tasks without a value stay last, ties keep the manual order, the setting is
+    // shared by all views, a sorted view ignores manual moves, and "off" restores the manual order.
+    void testTaskViewsSortByTrackerKeyStatusAndMore() {
+        const QString dbPath = m_testSandbox.filePath(QStringLiteral("task_sort.db"));
+        QFile::remove(dbPath);
+        AppController ctrl(QString(), dbPath);
+        ctrl.settings()->setTaskSortKey(QString());
+        ctrl.settings()->setTaskSortDescending(false);
+        DatabaseManager& db = DatabaseManager::instance();
+        const auto addList = [&](const QString& name, const QString& provider) {
+            QVariantMap cfg = ctrl.listManager()->getListConfig(QString());
+            cfg[QStringLiteral("name")] = name;
+            cfg[QStringLiteral("provider")] = provider;
+            if (provider != QLatin1String("SQLite")) {
+                cfg[QStringLiteral("serverUrl")] = QStringLiteral("https://%1.example.invalid").arg(provider.toLower());
+                cfg[QStringLiteral("apiToken")] = QStringLiteral("token");
+            }
+            const QString id = ctrl.listManager()->saveListConfig(cfg);
+            [&] { QVERIFY(!id.isEmpty()); }();
+            return id;
+        };
+        const QString jira = addList(QStringLiteral("Work"), QStringLiteral("Jira"));
+        const QString gitlab = addList(QStringLiteral("Code"), QStringLiteral("GitLab"));
+        const QString local = addList(QStringLiteral("Home"), QStringLiteral("SQLite"));
+        // YouTrack sorts after "SQLite" by name: only the local-lists-last rule puts the local task after it.
+        const QString youtrack = addList(QStringLiteral("Board"), QStringLiteral("YouTrack"));
+        int position = 0;
+        // Manual order (insertion): the order every tie and "off" must come back to.
+        const auto add = [&](const QString& listId, const QString& key, const QString& text, const QString& status,
+                             const QString& type) {
+            TxtTask t = TxtTask::fromSimpleTxt(text, false, false);
+            t.setRemoteKey(key);
+            t.setStatus(status);
+            const qint64 id = db.insertTask(listId, t, position++);
+            [&] { QVERIFY(id > 0); }();
+            if (!type.isEmpty()) [&] { QVERIFY(db.tasks().setRemoteIssueType(listId, key, type)); }();
+        };
+        add(jira, QStringLiteral("HQD-10"), QStringLiteral("(B) HQD-10 zeta due:2026-03-01"), QStringLiteral("in_progress"), QStringLiteral("Story"));
+        add(local, QString(), QStringLiteral("alpha chores"), QStringLiteral("todo"), QString());
+        add(jira, QStringLiteral("HQD-9"), QStringLiteral("HQD-9 beta due:2026-01-15"), QStringLiteral("todo"), QStringLiteral("Bug"));
+        add(gitlab, QStringLiteral("MR!grp/app!3"), QStringLiteral("(A) [MR] gamma"), QStringLiteral("in_progress"), QStringLiteral("Merge request"));
+        add(gitlab, QStringLiteral("GL#grp/app#12"), QStringLiteral("(B) GL#grp/app#12 delta"), QStringLiteral("todo"), QStringLiteral("Issue"));
+        add(jira, QStringLiteral("ABC-2"), QStringLiteral("ABC-2 epsilon due:2026-02-01"), QStringLiteral("todo"), QString());
+        add(youtrack, QStringLiteral("YT-1"), QStringLiteral("YT-1 eta"), QStringLiteral("todo"), QString());
+        ctrl.showAllLists();
+        auto* proxy = ctrl.todoProxyModel();
+        const auto titles = [&]() {
+            QStringList out;
+            for (int r = 0; r < proxy->rowCount(); ++r) {
+                const QString text = proxy->data(proxy->index(r, 0), TaskStoreModel::DescriptionRole).toString();
+                out << text.split(QLatin1Char(' ')).filter(QRegularExpression(QStringLiteral("^(alpha|beta|gamma|delta|epsilon|zeta|eta)$"))).value(0);
+            }
+            return out;
+        };
+        for (int r = proxy->rowCount() - 1; r >= 0; --r) {  // the new lists' sample tasks
+            if (titles().at(r).isEmpty()) QVERIFY(ctrl.removeTask(AppController::TodoView, r));
+        }
+        const QStringList manual{QStringLiteral("zeta"), QStringLiteral("alpha"), QStringLiteral("beta"),
+                                 QStringLiteral("gamma"), QStringLiteral("delta"), QStringLiteral("epsilon"), QStringLiteral("eta")};
+        QCOMPARE(titles(), manual);
+        const auto sortedBy = [&](const QString& key, bool descending) {
+            ctrl.settings()->setTaskSortDescending(descending);
+            ctrl.settings()->setTaskSortKey(key);
+            return titles();
+        };
+        // Number: project first, then the number as a number (HQD-9 before HQD-10); no key last both ways.
+        QCOMPARE(sortedBy(QStringLiteral("key"), false), (QStringList{QStringLiteral("epsilon"), QStringLiteral("delta"), QStringLiteral("beta"), QStringLiteral("zeta"), QStringLiteral("gamma"), QStringLiteral("eta"), QStringLiteral("alpha")}));
+        QCOMPARE(sortedBy(QStringLiteral("key"), true), (QStringList{QStringLiteral("eta"), QStringLiteral("gamma"), QStringLiteral("zeta"), QStringLiteral("beta"), QStringLiteral("delta"), QStringLiteral("epsilon"), QStringLiteral("alpha")}));
+        // Tracker: GitLab before Jira, local lists after the trackers; within a list by key.
+        QCOMPARE(sortedBy(QStringLiteral("tracker"), false), (QStringList{QStringLiteral("delta"), QStringLiteral("gamma"), QStringLiteral("epsilon"), QStringLiteral("beta"), QStringLiteral("zeta"), QStringLiteral("eta"), QStringLiteral("alpha")}));
+        // Status: workflow order, ties in manual order.
+        QCOMPARE(sortedBy(QStringLiteral("status"), false), (QStringList{QStringLiteral("alpha"), QStringLiteral("beta"), QStringLiteral("delta"), QStringLiteral("epsilon"), QStringLiteral("eta"), QStringLiteral("zeta"), QStringLiteral("gamma")}));
+        // Priority: A, B (manual order between the two Bs), then no priority; descending keeps "none" last.
+        QCOMPARE(sortedBy(QStringLiteral("priority"), false), (QStringList{QStringLiteral("gamma"), QStringLiteral("zeta"), QStringLiteral("delta"), QStringLiteral("alpha"), QStringLiteral("beta"), QStringLiteral("epsilon"), QStringLiteral("eta")}));
+        QCOMPARE(sortedBy(QStringLiteral("priority"), true), (QStringList{QStringLiteral("zeta"), QStringLiteral("delta"), QStringLiteral("gamma"), QStringLiteral("alpha"), QStringLiteral("beta"), QStringLiteral("epsilon"), QStringLiteral("eta")}));
+        QCOMPARE(sortedBy(QStringLiteral("due"), false), (QStringList{QStringLiteral("beta"), QStringLiteral("epsilon"), QStringLiteral("zeta"), QStringLiteral("alpha"), QStringLiteral("gamma"), QStringLiteral("delta"), QStringLiteral("eta")}));
+        // Title without the key prefix and the [MR] marker.
+        QCOMPARE(sortedBy(QStringLiteral("title"), false), (QStringList{QStringLiteral("alpha"), QStringLiteral("beta"), QStringLiteral("delta"), QStringLiteral("epsilon"), QStringLiteral("eta"), QStringLiteral("gamma"), QStringLiteral("zeta")}));
+        QCOMPARE(sortedBy(QStringLiteral("type"), false), (QStringList{QStringLiteral("beta"), QStringLiteral("delta"), QStringLiteral("gamma"), QStringLiteral("zeta"), QStringLiteral("alpha"), QStringLiteral("epsilon"), QStringLiteral("eta")}));
+
+        // All views follow the setting; manual moves are ignored while sorted.
+        QCOMPARE(ctrl.doneProxyModel()->sortKey(), QStringLiteral("type"));
+        QCOMPARE(ctrl.waitingProxyModel()->sortKey(), QStringLiteral("type"));
+        const QStringList beforeMove = titles();
+        ctrl.moveTaskRow(AppController::TodoView, 0, 1);
+        QCOMPARE(titles(), beforeMove);
+
+        ctrl.settings()->setTaskSortKey(QStringLiteral("bogus"));
+        QCOMPARE(ctrl.settings()->taskSortKey(), QString());
+        QCOMPARE(titles(), manual);
+        ctrl.settings()->setTaskSortKey(QStringLiteral("due"));
+        ctrl.settings()->setTaskSortKey(QString());
+        QCOMPARE(titles(), manual);
+        ctrl.moveTaskRow(AppController::TodoView, 0, 1);  // manual order again: moves work
+        QCOMPARE(titles().first(), QStringLiteral("alpha"));
+    }
+
     // Schema version 10 adds tasks.issue_type; the filter proxies show one type (issueTypeFilter) or match
     // "type:<text>" in the search, and the controller lists the types of the shown tasks.
     void testIssueTypeColumnAndFilters() {

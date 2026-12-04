@@ -241,6 +241,34 @@ Item {
 
             Item { Layout.fillWidth: true }
 
+            // Order of the tasks (all views share it; app.settings keeps it for the GUI and the TUI).
+            ComboBox {
+                id: sortCombo
+                objectName: "taskSortCombo"
+                readonly property var keys: ["", "tracker", "key", "status", "priority", "due", "title", "type"]
+                implicitWidth: 150
+                font.pixelSize: 11
+                model: [qsTr("Manual order"), qsTr("By tracker"), qsTr("By number"), qsTr("By status"),
+                        qsTr("By priority"), qsTr("By due date"), qsTr("By title"), qsTr("By type")]
+                currentIndex: Math.max(0, keys.indexOf(app.settings.taskSortKey))
+                onActivated: function(idx) { app.settings.taskSortKey = keys[idx] }
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Sort tasks")
+            }
+
+            Button {
+                objectName: "taskSortDirectionButton"
+                visible: app.settings.taskSortKey !== ""
+                text: app.settings.taskSortDescending ? "↓" : "↑"
+                font.pixelSize: 11
+                implicitHeight: 22
+                implicitWidth: 26
+                padding: 2
+                onClicked: app.settings.taskSortDescending = !app.settings.taskSortDescending
+                ToolTip.visible: hovered
+                ToolTip.text: app.settings.taskSortDescending ? qsTr("Descending") : qsTr("Ascending")
+            }
+
             // Tracker issue type (Bug, Story, a Redmine tracker, Merge request...), when the tasks have any.
             ComboBox {
                 id: issueTypeCombo
@@ -333,6 +361,7 @@ Item {
                 width: tasksView.width
                 totalCount: tasksView.count
                 taskView: listRoot.taskView
+                reorderEnabled: listRoot.proxyModel ? listRoot.proxyModel.sortKey === "" : true
                 isSelectedActive: (!listRoot.isDoneList
                     && listRoot.proxyModel.mapToSourceRow(index) === app.activeTodoRow)
                     || (listRoot.isDoneList && tasksView.currentIndex === index)

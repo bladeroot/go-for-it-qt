@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Sorting of the task lists by tracker, issue / merge request number (HQD-9 before HQD-10), status, priority, due date, title or issue type, ascending or descending: a selector next to the due filters, `:sort <field> [desc]` / `:sort off` in the TUI. The order is shared by all tabs, the GUI and the TUI; tasks without a value stay at the end. While a list is sorted, dragging (GUI) and J / K (TUI) do not reorder it.
 - Only one GUI and one TUI run per database; the two still run side by side. Starting the GUI again shows the running window (also from the tray or minimized) instead of opening a second copy; starting a second TUI for the same database prints a warning with the pid of the running one and exits. Another database (`--db`) is not affected, and a copy that crashed does not block the next start.
 
 ---

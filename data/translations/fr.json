@@ -722,5 +722,21 @@
   "Gave up sending a change of %1 to %2 after %3 attempts.": "Abandon de l'envoi d'une modification de %1 vers %2 après %3 tentatives.",
   "Failed to update %1 on %2: %3": "Échec de la mise à jour de %1 sur %2 : %3",
   "Updated %1 on %2.": "%1 mis à jour sur %2.",
-  "no VTODO in the calendar object": "aucun VTODO dans l'objet du calendrier"
+  "no VTODO in the calendar object": "aucun VTODO dans l'objet du calendrier",
+  "Manual order": "Ordre manuel",
+  "By tracker": "Par outil de suivi",
+  "By number": "Par numéro",
+  "By status": "Par statut",
+  "By priority": "Par priorité",
+  "By due date": "Par échéance",
+  "By title": "Par titre",
+  "By type": "Par type",
+  "Ascending": "Croissant",
+  "Descending": "Décroissant",
+  "Tasks in the manual order.": "Tâches dans l'ordre manuel.",
+  "Tasks sorted by %1, descending.": "Tâches triées par %1, ordre décroissant.",
+  "Tasks sorted by %1.": "Tâches triées par %1.",
+  "Usage: :sort tracker|key|status|priority|due|title|type [desc], or :sort off": "Utilisation : :sort tracker|key|status|priority|due|title|type [desc] ou :sort off",
+  "The list is sorted; :sort off restores the manual order to move tasks.": "La liste est triée ; :sort off rétablit l'ordre manuel pour déplacer les tâches.",
+  "  :sort <field> [desc] / :sort off  Order by tracker, key, status, priority, due, title or type / manual order": "  :sort <champ> [desc] / :sort off  Trier par outil, clé, statut, priorité, échéance, titre ou type / ordre manuel"
 }
