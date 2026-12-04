@@ -55,6 +55,7 @@ public:
     std::optional<QVariantList> appendTaskComment(qint64 taskId, const QVariantMap& comment);
     // Replaces the related issues of a tracker task (see TxtTask::links).
     bool setRemoteIssueLinks(const QString& listId, const QString& issueKey, const QVariantList& links);
+    bool setRemoteIssueType(const QString& listId, const QString& issueKey, const QString& issueType);
     // Every task with a tracker key, in all lists.
     [[nodiscard]] QVector<RemoteTaskRef> loadRemoteTaskRefs() const;
     // Status bookkeeping of a list's tracker tasks, by key.

@@ -134,6 +134,8 @@ QVector<RemoteIssueItem> IssueTrackerService::parseRedmineIssuesJson(const QByte
         item.description = desc;
         item.details = description;
         item.detailsFetched = true;
+        item.issueType = trackerName;
+        item.typeFetched = obj.contains(QStringLiteral("tracker"));
         item.remoteStatus = statusName.isEmpty() ? (isClosed ? QStringLiteral("Closed") : QStringLiteral("open")) : statusName;
         if (isClosed) {
             item.remoteStatusCategory = QStringLiteral("done");

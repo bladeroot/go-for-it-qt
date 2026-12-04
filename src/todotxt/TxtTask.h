@@ -89,6 +89,9 @@ public:
     // tracker's wording, e.g. "is blocked by"), "key", "summary" and "status".
     [[nodiscard]] const QVariantList& links() const noexcept { return m_links; }
     void setLinks(const QVariantList& links) { m_links = links; }
+    // The tracker's issue type ("Bug", "Story", a Redmine tracker, "Merge request"...); empty for local tasks.
+    [[nodiscard]] const QString& issueType() const noexcept { return m_issueType; }
+    void setIssueType(const QString& type) { m_issueType = type; }
 
     [[nodiscard]] bool isValid() const noexcept { return !m_description.isEmpty(); }
 
@@ -164,6 +167,7 @@ private:
     QString m_details;
     QVariantList m_comments;
     QVariantList m_links;
+    QString m_issueType;
     QVector<TxtPart> m_parts;
     QDate m_creationDate;
     QDate m_completionDate;

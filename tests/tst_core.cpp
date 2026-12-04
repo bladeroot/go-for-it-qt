@@ -3737,6 +3737,75 @@ private slots:
         QCOMPARE(labels(blocked), (QStringList{QStringLiteral("is blocked by|RM#web#10")}));
     }
 
+    // Schema version 10 adds tasks.issue_type; the filter proxies show one type (issueTypeFilter) or match
+    // "type:<text>" in the search, and the controller lists the types of the shown tasks.
+    void testIssueTypeColumnAndFilters() {
+        const QString dbPath = m_testSandbox.filePath(QStringLiteral("issue_type_filter.db"));
+        QFile::remove(dbPath);
+        {
+            QSqlDatabase raw = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("issue_type_v9"));
+            raw.setDatabaseName(dbPath);
+            QVERIFY(raw.open());
+            QVERIFY(DatabaseSchema::createSchema(raw));
+            QSqlQuery q(raw);
+            QVERIFY(q.exec(QStringLiteral("ALTER TABLE tasks DROP COLUMN issue_type")));
+            QVERIFY(DatabaseSchema::setUserVersion(raw, 9));
+            q.finish();
+            raw.close();
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("issue_type_v9"));
+        AppController ctrl(QString(), dbPath);
+        DatabaseManager& db = DatabaseManager::instance();
+        {
+            QSqlDatabase check = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("issue_type_check"));
+            check.setDatabaseName(dbPath);
+            QVERIFY(check.open());
+            QCOMPARE(DatabaseSchema::userVersion(check), DatabaseSchema::CurrentSchemaVersion);
+            QSqlQuery q(check);
+            QVERIFY(q.exec(QStringLiteral("SELECT issue_type FROM tasks LIMIT 1")));
+            q.finish();
+            check.close();
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("issue_type_check"));
+        const QString listId = ctrl.listManager()->addList(QStringLiteral("Types"));
+        const auto add = [&](const QString& key, const QString& type) {
+            TxtTask t = TxtTask::fromSimpleTxt(key + QStringLiteral(" task"), false, false);
+            t.setRemoteKey(key);
+            [&] { QVERIFY(db.insertTask(listId, t, 0) > 0); }();
+            [&] { QVERIFY(db.tasks().setRemoteIssueType(listId, key, type)); }();
+        };
+        add(QStringLiteral("T-1"), QStringLiteral("Bug"));
+        add(QStringLiteral("T-2"), QStringLiteral("Story"));
+        add(QStringLiteral("T-3"), QStringLiteral("bug"));
+        add(QStringLiteral("T-4"), QString());
+        ctrl.selectListById(listId);
+        auto* proxy = ctrl.todoProxyModel();
+        while (true) {  // drop the list's sample tasks
+            int r = 0;
+            for (; r < proxy->rowCount(); ++r) {
+                if (proxy->data(proxy->index(r, 0), TaskStoreModel::RemoteKeyRole).toString().isEmpty()) break;
+            }
+            if (r == proxy->rowCount()) break;
+            QVERIFY(ctrl.removeTask(AppController::TodoView, r));
+        }
+        QCOMPARE(proxy->rowCount(), 4);
+        QCOMPARE(ctrl.availableIssueTypes(), (QStringList{QStringLiteral("Bug"), QStringLiteral("Story")}));
+        const auto keys = [&]() {
+            QStringList k;
+            for (int r = 0; r < proxy->rowCount(); ++r) k << proxy->data(proxy->index(r, 0), TaskStoreModel::RemoteKeyRole).toString();
+            k.sort();
+            return k;
+        };
+        proxy->setIssueTypeFilter(QStringLiteral("Bug"));
+        QCOMPARE(keys(), (QStringList{QStringLiteral("T-1"), QStringLiteral("T-3")}));
+        proxy->setIssueTypeFilter(QString());
+        proxy->setFilterQuery(QStringLiteral("type:sto"));
+        QCOMPARE(keys(), (QStringList{QStringLiteral("T-2")}));
+        proxy->setFilterQuery(QString());
+        QCOMPARE(proxy->rowCount(), 4);
+        QCOMPARE(proxy->data(proxy->index(0, 0), TaskStoreModel::IssueTypeRole).isValid(), true);
+    }
+
     // Changes and worklogs that have not reached their tracker are listed (all lists, oldest first) and
     // counted; an entry can be dropped, and a confirmed change leaves the list.
     void testPendingRemoteChangesAreListedAndCanBeDropped() {

@@ -34,6 +34,7 @@ QVector<RemoteIssueItem> IssueTrackerService::parseYouTrackIssuesJson(const QByt
         QString rawStateName;
         bool isResolved = false;
         QString priorityName;
+        QString typeName;
         quint32 durationSec = 0;
 
         const QJsonArray customFields = issueObj.value(QStringLiteral("customFields")).toArray();
@@ -48,6 +49,8 @@ QVector<RemoteIssueItem> IssueTrackerService::parseYouTrackIssuesJson(const QByt
                 } else if ((cfName == QStringLiteral("state") || cfName == QStringLiteral("stage")) && rawStateName.isEmpty()) {
                     rawStateName = vObj.value(QStringLiteral("name")).toString().trimmed();
                     isResolved = vObj.value(QStringLiteral("isResolved")).toBool(false);
+                } else if (cfName == QStringLiteral("type") && typeName.isEmpty()) {
+                    typeName = vObj.value(QStringLiteral("name")).toString().trimmed();
                 } else if (cfName == QStringLiteral("estimation") && vObj.contains(QStringLiteral("minutes"))) {
                     durationSec = vObj.value(QStringLiteral("minutes")).toVariant().toUInt() * 60U;
                 }
@@ -119,6 +122,8 @@ QVector<RemoteIssueItem> IssueTrackerService::parseYouTrackIssuesJson(const QByt
         item.details = fullDetails;
         item.links = links;
         item.linksFetched = issueObj.contains(QStringLiteral("links"));
+        item.issueType = typeName;
+        item.typeFetched = issueObj.contains(QStringLiteral("customFields"));
         item.detailsFetched = true;
         item.commentsFetched = true;
         item.comments = parsedComments;

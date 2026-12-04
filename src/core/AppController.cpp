@@ -1525,6 +1525,22 @@ QUrl AppController::getTaskBrowserUrl(const QString& listId, const QString& remo
     return IssueTrackerService::buildIssueBrowserUrl(listEntry, remoteKey, description);
 }
 
+QStringList AppController::availableIssueTypes() const {
+    QSet<QString> seen;
+    QStringList types;
+    for (const TaskStoreModel* model : {m_taskManager.todoModel(), m_taskManager.doneModel()}) {
+        for (int r = 0; r < model->rowCount(); ++r) {
+            const QString type = model->taskAt(r).issueType();
+            if (!type.isEmpty() && !seen.contains(type.toLower())) {
+                seen.insert(type.toLower());
+                types.append(type);
+            }
+        }
+    }
+    types.sort(Qt::CaseInsensitive);
+    return types;
+}
+
 QVariantList AppController::getTaskLinksById(qint64 taskId) const {
     DatabaseManager& db = DatabaseManager::instance();
     const std::optional<TxtTask> task = db.loadTask(taskId);

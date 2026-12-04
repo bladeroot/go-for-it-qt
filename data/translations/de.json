@@ -256,7 +256,6 @@
   "File Conflict": "Dateikonflikt",
   "Filter": "Filter",
   "Filter (e.g. filter=today | overdue or project_id=123):": "Filter (z.B. filter=today | overdue oder project_id=123):",
-  "Filter by word, +project, @context, priority:a-c...": "Filtern nach Wort, +Projekt, @Kontext, priority:a-c...",
   "Filter tasks": "Aufgaben filtern",
   "Filtered overdue tasks.": "Überfällige Aufgaben gefiltert.",
   "Filtered tasks due this week.": "Diese Woche fällige Aufgaben gefiltert.",
@@ -713,5 +712,8 @@
   "Sent again after each successful sync of their list. `:pending send` sends now, `:pending drop <n>` drops an entry.": "Wird nach jeder erfolgreichen Synchronisierung der Liste erneut gesendet. `:pending send` sendet jetzt, `:pending drop <n>` verwirft einen Eintrag.",
   "Reset to defaults": "Auf Standard zurücksetzen",
   "Map every status as a new list would": "Jeden Status wie bei einer neuen Liste zuordnen",
-  "Reset by status name (%1)": "Nach Statusnamen zurückgesetzt (%1)"
+  "Reset by status name (%1)": "Nach Statusnamen zurückgesetzt (%1)",
+  "Filter by word, +project, @context, priority:a-c, type:bug...": "Filtern nach Wort, +Projekt, @Kontext, priority:a-c, type:bug...",
+  "All types": "Alle Typen",
+  "  /type:bug                         Search by tracker issue type (Bug, Story, a Redmine tracker, merge request...)": "  /type:bug                         Suche nach Vorgangstyp des Trackers (Bug, Story, Redmine-Tracker, Merge Request...)"
 }

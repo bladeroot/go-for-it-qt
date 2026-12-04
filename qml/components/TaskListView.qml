@@ -240,6 +240,35 @@ Item {
             }
 
             Item { Layout.fillWidth: true }
+
+            // Tracker issue type (Bug, Story, a Redmine tracker, Merge request...), when the tasks have any.
+            ComboBox {
+                id: issueTypeCombo
+                objectName: "issueTypeFilterCombo"
+                property var types: []
+                function refreshTypes() {
+                    types = (typeof app !== "undefined" && app && app.availableIssueTypes) ? app.availableIssueTypes() : []
+                }
+                visible: types.length > 0
+                implicitWidth: 150
+                font.pixelSize: 11
+                model: [qsTr("All types")].concat(types)
+                currentIndex: {
+                    const f = listRoot.proxyModel ? listRoot.proxyModel.issueTypeFilter : ""
+                    if (f === "") return 0
+                    const i = types.findIndex(t => t.toLowerCase() === f)
+                    return i >= 0 ? i + 1 : 0
+                }
+                onActivated: function(idx) {
+                    if (listRoot.proxyModel) listRoot.proxyModel.issueTypeFilter = idx > 0 ? types[idx - 1] : ""
+                }
+                Component.onCompleted: refreshTypes()
+                Connections {
+                    target: typeof app !== "undefined" ? app : null
+                    function onCurrentListChanged() { issueTypeCombo.refreshTypes() }
+                    function onTotalTodoCountChanged() { issueTypeCombo.refreshTypes() }
+                }
+            }
         }
 
         ToolBar {
@@ -251,7 +280,7 @@ Item {
                 TextField {
                     id: filterField
                     Layout.fillWidth: true
-                    placeholderText: qsTr("Filter by word, +project, @context, priority:a-c...")
+                    placeholderText: qsTr("Filter by word, +project, @context, priority:a-c, type:bug...")
                     text: listRoot.proxyModel ? listRoot.proxyModel.filterQuery : ""
                     onTextChanged: {
                         if (listRoot.proxyModel) {

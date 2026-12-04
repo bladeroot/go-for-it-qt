@@ -256,7 +256,6 @@
   "File Conflict": "Конфлікт файлів",
   "Filter": "Фільтр",
   "Filter (e.g. filter=today | overdue or project_id=123):": "Фільтр (напр. filter=today | overdue або project_id=123):",
-  "Filter by word, +project, @context, priority:a-c...": "Фільтр за словом, +проєктом, @контекстом, priority:a-c...",
   "Filter tasks": "Фільтрувати задачі",
   "Filtered overdue tasks.": "Відфільтровано прострочені задачі.",
   "Filtered tasks due this week.": "Відфільтровано задачі з терміном на цьому тижні.",
@@ -713,5 +712,8 @@
   "Sent again after each successful sync of their list. `:pending send` sends now, `:pending drop <n>` drops an entry.": "Надсилаються повторно після кожної успішної синхронізації їхнього списку. `:pending send` надсилає зараз, `:pending drop <n>` відкидає запис.",
   "Reset to defaults": "Скинути до типових",
   "Map every status as a new list would": "Зіставити всі статуси так, як для нового списку",
-  "Reset by status name (%1)": "Скинуто за назвами статусів (%1)"
+  "Reset by status name (%1)": "Скинуто за назвами статусів (%1)",
+  "Filter by word, +project, @context, priority:a-c, type:bug...": "Фільтр за словом, +проєктом, @контекстом, priority:a-c, type:bug...",
+  "All types": "Усі типи",
+  "  /type:bug                         Search by tracker issue type (Bug, Story, a Redmine tracker, merge request...)": "  /type:bug                         Пошук за типом задачі в трекері (Bug, Story, трекер Redmine, merge request...)"
 }

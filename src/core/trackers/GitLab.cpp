@@ -88,6 +88,14 @@ QVector<RemoteIssueItem> IssueTrackerService::parseGitLabIssuesJson(const QByteA
         item.description = desc;
         item.details = description;
         item.detailsFetched = true;
+        {
+            // "issue", "incident", "test_case", "task" (GitLab 13+); older servers send none.
+            QString type = obj.value(QStringLiteral("issue_type")).toString().trimmed().replace(QLatin1Char('_'), QLatin1Char(' '));
+            if (type.isEmpty()) type = QStringLiteral("issue");
+            type[0] = type.at(0).toUpper();
+            item.issueType = type;
+            item.typeFetched = true;
+        }
         item.remoteStatus = state;
         item.remotePriority = detectedPriorityName;
         item.priority = prio;
@@ -182,6 +190,8 @@ QVector<RemoteIssueItem> IssueTrackerService::parseGitLabMergeRequestsJson(const
         item.description = desc;
         item.details = description;
         item.detailsFetched = true;
+        item.issueType = QStringLiteral("Merge request");
+        item.typeFetched = true;
         item.remoteStatus = remoteStatus;
         item.remotePriority = detectedPriorityName;
         item.priority = prio;

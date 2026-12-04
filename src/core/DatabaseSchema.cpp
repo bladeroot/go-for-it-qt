@@ -139,6 +139,7 @@ bool DatabaseSchema::createSchema(QSqlDatabase database) {
         {7, &DatabaseSchema::addTaskLinksColumn},
         {8, &DatabaseSchema::renameTrackerColumns},
         {9, &DatabaseSchema::addRemoteStatusColumns},
+        {10, &DatabaseSchema::addIssueTypeColumn},
     };
     static_assert(steps[std::size(steps) - 1].targetVersion == CurrentSchemaVersion,
                   "the last migration step must reach CurrentSchemaVersion");
@@ -206,6 +207,7 @@ bool DatabaseSchema::initializeFreshDatabase(QSqlDatabase database) {
             "  links_json TEXT NOT NULL DEFAULT '',"
             "  remote_status TEXT NOT NULL DEFAULT '',"
             "  synced_status TEXT NOT NULL DEFAULT '',"
+            "  issue_type TEXT NOT NULL DEFAULT '',"
             "  FOREIGN KEY (list_id) REFERENCES lists(id) ON DELETE CASCADE"
             ");"))) {
         return false;
@@ -465,4 +467,14 @@ bool DatabaseSchema::addRemoteStatusColumns(QSqlDatabase database) {
         || q.exec(QStringLiteral("ALTER TABLE tasks ADD COLUMN synced_status TEXT NOT NULL DEFAULT '';"));
 }
 
+
+bool DatabaseSchema::addIssueTypeColumn(QSqlDatabase database) {
+    QSqlQuery q(database);
+    if (!q.exec(QStringLiteral("PRAGMA table_info(tasks);"))) return false;
+    QStringList columns;
+    while (q.next()) columns << q.value(1).toString();
+    q.finish();
+    return columns.contains(QLatin1String("issue_type"))
+        || q.exec(QStringLiteral("ALTER TABLE tasks ADD COLUMN issue_type TEXT NOT NULL DEFAULT '';"));
+}
 } // namespace gofi

@@ -385,6 +385,8 @@ QVector<RemoteIssueItem> IssueTrackerService::parseJiraIssuesJson(const QByteArr
         item.details = fullDetails;
         item.links = links;
         item.linksFetched = fields.contains(QStringLiteral("issuelinks"));
+        item.issueType = fields.value(QStringLiteral("issuetype")).toObject().value(QStringLiteral("name")).toString().trimmed();
+        item.typeFetched = fields.contains(QStringLiteral("issuetype"));
         item.detailsFetched = true;
         item.commentsFetched = true;
         item.comments = parsedComments;
@@ -553,7 +555,7 @@ void IssueTrackerService::fetchJiraPage(const TodoListEntry& entry,
     QUrlQuery query;
     query.addQueryItem(QStringLiteral("jql"), jql);
     query.addQueryItem(QStringLiteral("maxResults"), QStringLiteral("100"));
-    query.addQueryItem(QStringLiteral("fields"), QStringLiteral("summary,description,comment,priority,status,project,timetracking,issuelinks,parent,subtasks"));
+    query.addQueryItem(QStringLiteral("fields"), QStringLiteral("summary,description,comment,priority,status,project,timetracking,issuelinks,parent,subtasks,issuetype"));
     if (!state->nextPageToken.isEmpty()) {
         query.addQueryItem(QStringLiteral("nextPageToken"), state->nextPageToken);
     } else if (state->startAt > 0) {

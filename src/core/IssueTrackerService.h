@@ -38,6 +38,9 @@ struct RemoteIssueItem {
     // links keep whatever is stored.
     QVariantList links;
     bool linksFetched = false;
+    // The tracker's issue type; stored only when typeFetched.
+    QString issueType;
+    bool typeFetched = false;
 };
 
 class IssueTrackerService : public QObject {

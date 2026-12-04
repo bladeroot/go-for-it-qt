@@ -2441,6 +2441,7 @@ private slots:
         }
         const QString all = targets.join(QLatin1Char('\n'));
         QVERIFY2(all.contains(QStringLiteral("issuelinks,parent,subtasks")), qPrintable(all));
+        QVERIFY2(all.contains(QStringLiteral("issuetype")), qPrintable(all));
         QVERIFY2(all.contains(QStringLiteral("links(direction,linkType(name,sourceToTarget,targetToSource),issues(idReadable,summary,resolved))")), qPrintable(all));
         db.close();
         server.close();
@@ -4037,6 +4038,57 @@ private slots:
         QVERIFY2(asked, qPrintable(targets.join(QStringLiteral(" | "))));
         db.close();
         server.close();
+    }
+
+    // Every tracker's issue type is stored: Jira / YouTrack type, Redmine tracker, GitHub issue / pull request,
+    // GitLab issue type / merge request. A response without the field keeps the stored type.
+    void testIssueTypesAreParsedAndStored() {
+        const auto typeOf = [](const QVector<RemoteIssueItem>& items) {
+            return items.isEmpty() ? QStringLiteral("<none>") : (items.first().typeFetched ? items.first().issueType : QStringLiteral("<not fetched>"));
+        };
+        QCOMPARE(typeOf(IssueTrackerService::parseJiraIssuesJson(
+            "{\"issues\":[{\"key\":\"T-1\",\"fields\":{\"summary\":\"S\",\"status\":{\"name\":\"Open\"},\"issuetype\":{\"name\":\"Bug\"}}}]}")), QStringLiteral("Bug"));
+        QCOMPARE(typeOf(IssueTrackerService::parseJiraIssuesJson(
+            "{\"issues\":[{\"key\":\"T-1\",\"fields\":{\"summary\":\"S\",\"status\":{\"name\":\"Open\"}}}]}")), QStringLiteral("<not fetched>"));
+        QCOMPARE(typeOf(IssueTrackerService::parseYouTrackIssuesJson(
+            "[{\"idReadable\":\"YT-1\",\"summary\":\"S\",\"customFields\":[{\"name\":\"Type\",\"value\":{\"name\":\"Feature\"}},"
+            "{\"name\":\"State\",\"value\":{\"name\":\"Open\"}}]}]")), QStringLiteral("Feature"));
+        QCOMPARE(typeOf(IssueTrackerService::parseRedmineIssuesJson(
+            "{\"issues\":[{\"id\":3,\"subject\":\"S\",\"tracker\":{\"id\":1,\"name\":\"Support\"},\"status\":{\"id\":1,\"name\":\"New\"},"
+            "\"project\":{\"name\":\"Web\",\"identifier\":\"web\"}}],\"total_count\":1}")), QStringLiteral("Support"));
+        QCOMPARE(typeOf(IssueTrackerService::parseGitHubIssuesJson(
+            "{\"total_count\":1,\"items\":[{\"number\":4,\"title\":\"S\",\"state\":\"open\",\"repository_url\":\"https://api.github.com/repos/o/r\",\"labels\":[]}]}")),
+            QStringLiteral("Issue"));
+        QCOMPARE(typeOf(IssueTrackerService::parseGitHubIssuesJson(
+            "{\"total_count\":1,\"items\":[{\"number\":5,\"title\":\"S\",\"state\":\"open\",\"pull_request\":{},\"repository_url\":\"https://api.github.com/repos/o/r\",\"labels\":[]}]}")),
+            QStringLiteral("Pull request"));
+        QCOMPARE(typeOf(IssueTrackerService::parseGitLabIssuesJson(
+            "[{\"iid\":6,\"title\":\"S\",\"state\":\"opened\",\"issue_type\":\"test_case\",\"web_url\":\"https://gitlab.example.invalid/g/p/-/issues/6\",\"labels\":[]}]")),
+            QStringLiteral("Test case"));
+        QCOMPARE(typeOf(IssueTrackerService::parseGitLabIssuesJson(
+            "[{\"iid\":7,\"title\":\"S\",\"state\":\"opened\",\"web_url\":\"https://gitlab.example.invalid/g/p/-/issues/7\",\"labels\":[]}]")),
+            QStringLiteral("Issue"));
+        QCOMPARE(typeOf(IssueTrackerService::parseGitLabMergeRequestsJson(
+            "[{\"iid\":8,\"title\":\"S\",\"state\":\"opened\",\"web_url\":\"https://gitlab.example.invalid/g/p/-/merge_requests/8\",\"labels\":[]}]")),
+            QStringLiteral("Merge request"));
+
+        DatabaseManager& db = DatabaseManager::instance();
+        QVERIFY(db.initialize(m_testSandbox.filePath(QStringLiteral("issue_types.db"))));
+        TodoListEntry entry;
+        entry.id = QStringLiteral("types_jira");
+        entry.name = QStringLiteral("Types");
+        entry.provider = QStringLiteral("Jira");
+        QVERIFY(db.saveList(entry, 0));
+        IssueTrackerService svc;
+        svc.processSyncedItems(entry, IssueTrackerService::parseJiraIssuesJson(
+            "{\"issues\":[{\"key\":\"T-1\",\"fields\":{\"summary\":\"S\",\"status\":{\"name\":\"Open\"},\"issuetype\":{\"name\":\"Story\"}}}]}"),
+            QStringLiteral("Jira"), false, false, false);
+        QCOMPARE(db.loadTasks(entry.id, false).value(0).issueType(), QStringLiteral("Story"));
+        svc.processSyncedItems(entry, IssueTrackerService::parseJiraIssuesJson(
+            "{\"issues\":[{\"key\":\"T-1\",\"fields\":{\"summary\":\"S\",\"status\":{\"name\":\"Open\"}}}]}"),
+            QStringLiteral("Jira"), false, false, false);
+        QCOMPARE(db.loadTasks(entry.id, false).value(0).issueType(), QStringLiteral("Story"));
+        db.close();
     }
 
     void testClosedBlockerIsAnnounced() {

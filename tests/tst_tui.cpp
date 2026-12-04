@@ -178,6 +178,13 @@ private slots:
         QVERIFY2(screen.contains(QCoreApplication::translate("TuiApp", "  ── Related (%1) ──").arg(2)), qPrintable(screen));
         QVERIFY2(screen.contains(QStringLiteral("is blocked by OPS-7 Firewall [To Do]")), qPrintable(screen));
         QVERIFY2(screen.contains(QCoreApplication::translate("TuiApp", "Parent") + QStringLiteral(" LNK-100 Epic")), qPrintable(screen));
+
+        // The tracker issue type is shown next to the status.
+        QVERIFY(DatabaseManager::instance().tasks().setRemoteIssueType(listId, QStringLiteral("LNK-1"), QStringLiteral("Bug")));
+        ctrl.selectListById(listId);
+        screen = view.renderTaskList(40, 120);
+        screen.remove(ansiRe);
+        QVERIFY2(screen.contains(QStringLiteral("‹Bug›")), qPrintable(screen));
     }
 
     // ":pending" lists what waits for the tracker in the Markdown viewer, ":pending drop <n>" drops entry n,

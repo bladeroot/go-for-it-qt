@@ -10,6 +10,8 @@ class TaskFilterProxyModel : public QSortFilterProxyModel {
     Q_OBJECT
     Q_PROPERTY(QString filterQuery READ filterQuery WRITE setFilterQuery NOTIFY filterQueryChanged)
     Q_PROPERTY(QString statusFilter READ statusFilter WRITE setStatusFilter NOTIFY statusFilterChanged)
+    // Only tasks of this tracker issue type (case-insensitive; empty: all). The search also takes "type:<name>".
+    Q_PROPERTY(QString issueTypeFilter READ issueTypeFilter WRITE setIssueTypeFilter NOTIFY issueTypeFilterChanged)
     // Empty: every task of the source model; else only tasks whose TxtTask::statusGroup() matches.
     Q_PROPERTY(QString statusGroup READ statusGroup WRITE setStatusGroup NOTIFY statusGroupChanged)
     Q_PROPERTY(QString dueFilter READ dueFilter WRITE setDueFilter NOTIFY dueFilterChanged)
@@ -39,6 +41,9 @@ public:
     [[nodiscard]] QString statusFilter() const { return m_statusFilter; }
     void setStatusFilter(const QString& status);
 
+    [[nodiscard]] QString issueTypeFilter() const { return m_issueTypeFilter; }
+    void setIssueTypeFilter(const QString& type);
+
     [[nodiscard]] QString statusGroup() const { return m_statusGroup; }
     void setStatusGroup(const QString& group);
 
@@ -54,6 +59,7 @@ public:
 signals:
     void filterQueryChanged();
     void statusFilterChanged();
+    void issueTypeFilterChanged();
     void statusGroupChanged();
     void dueFilterChanged();
     void countChanged();
@@ -67,6 +73,7 @@ private:
 
     QString m_filterQuery;
     QString m_statusFilter;
+    QString m_issueTypeFilter;
     QString m_statusGroup;
     QString m_dueFilter;
     QDate m_referenceDate;

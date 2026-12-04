@@ -732,6 +732,85 @@ private slots:
         QTRY_COMPARE(statusCombos(), (QStringList{QStringLiteral("review"), QStringLiteral("waiting")}));
     }
 
+    // Rows show the tracker issue type, and the due-filter row offers the types of the shown tasks.
+    void testIssueTypeBadgeAndFilter() {
+        const QString dbPath = m_testSandbox.filePath(QStringLiteral("qml_issue_types.db"));
+        QFile::remove(dbPath);
+        AppController controller(QString(), dbPath);
+        const QString listId = controller.listManager()->addList(QStringLiteral("Types"));
+        controller.selectListById(listId);
+        while (controller.todoProxyModel()->rowCount() > 0) QVERIFY(controller.removeTask(AppController::TodoView, 0));
+        DatabaseManager& db = DatabaseManager::instance();
+        for (const auto& [key, type] : {std::pair{QStringLiteral("T-1"), QStringLiteral("Bug")}, std::pair{QStringLiteral("T-2"), QStringLiteral("Story")}}) {
+            TxtTask t = TxtTask::fromSimpleTxt(key + QStringLiteral(" task"), false, false);
+            t.setRemoteKey(key);
+            QVERIFY(db.insertTask(listId, t, 0) > 0);
+            QVERIFY(db.tasks().setRemoteIssueType(listId, key, type));
+        }
+        controller.selectListById(listId);
+        controller.setShowingOverview(false);
+        QCOMPARE(controller.todoProxyModel()->rowCount(), 2);
+
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty(QStringLiteral("app"), &controller);
+        engine.rootContext()->setContextProperty(QStringLiteral("showAboutOnStart"), false);
+        const QString srcRoot = QCoreApplication::applicationDirPath() + QStringLiteral("/GoForIt/qml");
+        const QString qmlRoot = m_testSandbox.filePath(QStringLiteral("qml_issue_types_qml"));
+        QDir(qmlRoot).removeRecursively();
+        QDirIterator it(srcRoot, {QStringLiteral("*.qml")}, QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString f = it.next();
+            const QString dst = qmlRoot + f.mid(srcRoot.size());
+            QDir().mkpath(QFileInfo(dst).absolutePath());
+            QVERIFY(QFile::copy(f, dst));
+        }
+        QQmlComponent comp(&engine, QUrl::fromLocalFile(qmlRoot + QStringLiteral("/Main.qml")));
+        std::unique_ptr<QObject> root(comp.create());
+        QVERIFY2(root, qPrintable(comp.errorString()));
+        QWindow* mainWindow = qobject_cast<QWindow*>(root.get());
+        QVERIFY(mainWindow);
+        mainWindow->show();
+        QCoreApplication::processEvents();
+
+        // Delegates are found through the item tree, not the QObject tree.
+        const auto itemsNamed = [&](const QString& name) {
+            QList<QQuickItem*> found;
+            QList<QQuickItem*> stack{qobject_cast<QQuickWindow*>(root.get())->contentItem()};
+            while (!stack.isEmpty()) {
+                QQuickItem* item = stack.takeLast();
+                if (item->objectName() == name) found << item;
+                stack += item->childItems();
+            }
+            return found;
+        };
+        QStringList badges;
+        for (QQuickItem* o : itemsNamed(QStringLiteral("issueTypeBadge"))) {
+            if (o->isVisible()) badges << o->property("text").toString();
+        }
+        badges.sort();
+        QCOMPARE(badges, (QStringList{QStringLiteral("Bug"), QStringLiteral("Story")}));
+
+        // The To-Do view's combo (the first one; every view has its own).
+        QObject* todoView = root->findChild<QObject*>(QStringLiteral("todoTasksView"));
+        QVERIFY(todoView);
+        QObject* combo = nullptr;
+        for (QObject* o : root->findChildren<QObject*>(QStringLiteral("issueTypeFilterCombo"))) {
+            for (QObject* p = o->parent(); p; p = p->parent()) {
+                if (p->findChild<QObject*>(QStringLiteral("todoTasksView")) == todoView) { combo = o; break; }
+            }
+            if (combo) break;
+        }
+        QVERIFY(combo);
+        QTRY_COMPARE(combo->property("visible").toBool(), true);
+        QCOMPARE(combo->property("types").toStringList(), (QStringList{QStringLiteral("Bug"), QStringLiteral("Story")}));
+        QVERIFY(QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, 2)));
+        QCOMPARE(controller.todoProxyModel()->rowCount(), 1);
+        QCOMPARE(controller.todoProxyModel()->data(controller.todoProxyModel()->index(0, 0), TaskStoreModel::RemoteKeyRole).toString(), QStringLiteral("T-2"));
+        QCOMPARE(combo->property("currentIndex").toInt(), 2);
+        QVERIFY(QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, 0)));
+        QCOMPARE(controller.todoProxyModel()->rowCount(), 2);
+    }
+
     void testMainWindowOpensTaskDetailsOnDoubleClickAndEnter() {
         const QString dbPath = m_testSandbox.filePath(QStringLiteral("open_details.db"));
         QFile::remove(dbPath);

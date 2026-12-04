@@ -16,6 +16,7 @@ ItemDelegate {
     required property int duration
     required property int timerValue
     required property string remoteKey
+    required property string issueType
     required property string details
     required property var comments
     required property bool isViewed
@@ -201,6 +202,14 @@ ItemDelegate {
                 font.bold: true
                 color: "#ffffff"
             }
+        }
+
+        Label {
+            objectName: "issueTypeBadge"
+            visible: !rowDelegate.editing && rowDelegate.issueType !== ""
+            text: rowDelegate.issueType
+            font.pixelSize: 10
+            opacity: 0.7
         }
 
         Rectangle {

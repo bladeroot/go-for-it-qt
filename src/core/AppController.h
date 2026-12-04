@@ -174,6 +174,8 @@ public:
     // Related issues of a task (TxtTask::links) with "url", "label" (translated for parent / sub-task),
     // "inList" and "closedInList" (whether the issue is a task of the same list, and closed there).
     Q_INVOKABLE QVariantList getTaskLinksById(qint64 taskId) const;
+    // Tracker issue types of the tasks shown (open and closed), sorted, for the type filter.
+    Q_INVOKABLE QStringList availableIssueTypes() const;
     Q_INVOKABLE QUrl taskBrowserUrl(int view, int proxyRow) const;
     Q_INVOKABLE void openTaskInBrowser(int view, int proxyRow);
     Q_INVOKABLE void openUrlExternally(const QUrl& url);

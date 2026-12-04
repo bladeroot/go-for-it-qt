@@ -130,6 +130,8 @@ QVector<RemoteIssueItem> IssueTrackerService::parseGitHubIssuesJson(const QByteA
         item.description = desc;
         item.details = body;
         item.detailsFetched = true;
+        item.issueType = isPr ? QStringLiteral("Pull request") : QStringLiteral("Issue");
+        item.typeFetched = true;
         item.remoteStatus = remoteStatus;
         item.remotePriority = detectedPriorityName;
         item.priority = prio;

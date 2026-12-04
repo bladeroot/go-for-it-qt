@@ -28,6 +28,22 @@ void TaskFilterProxyModel::setStatusFilter(const QString& status) {
     emit countChanged();
 }
 
+void TaskFilterProxyModel::setIssueTypeFilter(const QString& type) {
+    const QString norm = type.trimmed().toLower();
+    if (m_issueTypeFilter == norm) return;
+    #if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+    beginFilterChange();
+    #endif
+    m_issueTypeFilter = norm;
+    #if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+    endFilterChange(QSortFilterProxyModel::Direction::Rows);
+    #else
+    invalidateFilter();
+    #endif
+    emit issueTypeFilterChanged();
+    emit countChanged();
+}
+
 void TaskFilterProxyModel::setStatusGroup(const QString& group) {
     const QString norm = group.trimmed().toLower();
     if (m_statusGroup == norm) return;
@@ -206,6 +222,9 @@ bool TaskFilterProxyModel::filterAcceptsRow(int sourceRow, const QModelIndex& so
     if (!m_statusFilter.isEmpty() && task.status() != m_statusFilter) {
         return false;
     }
+    if (!m_issueTypeFilter.isEmpty() && task.issueType().toLower() != m_issueTypeFilter) {
+        return false;
+    }
     const QDate ref = referenceDate();
     if (!m_dueFilter.isEmpty() && m_dueFilter != QStringLiteral("all")) {
         if (m_dueFilter == QStringLiteral("today") && !task.isDueToday(ref)) return false;
@@ -229,6 +248,10 @@ bool TaskFilterProxyModel::filterAcceptsRow(int sourceRow, const QModelIndex& so
             }
         } else {
             bool matched = false;
+            if (needle.type == TxtPartType::Tag && needle.tagName.toLower() == QStringLiteral("type")) {
+                // "type:bug" matches the tracker issue type ("type:merge" also finds "Merge request").
+                if (task.issueType().toLower().contains(needle.content)) matched = true;
+            }
             if (needle.type == TxtPartType::Tag && needle.tagName.toLower() == QStringLiteral("due")) {
                 if (needle.content == QStringLiteral("today") && task.isDueToday(ref)) matched = true;
                 else if (needle.content == QStringLiteral("overdue") && task.isOverdue(ref)) matched = true;

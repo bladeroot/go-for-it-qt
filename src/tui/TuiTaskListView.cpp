@@ -540,6 +540,7 @@ QString TuiTaskListView::renderHelp(int bodyRows, int cols) const {
         tr("  U or :stats / :dashboard          Open Productivity Dashboard (Pomodoro stats, Heatmap, +Project/@Context)"),
         tr("  p / Ctrl+e / Ctrl+y               Toggle preview pane (p), scroll description/comments (Ctrl+e/y)"),
         tr("  / and :                           Search tasks (/) or Ex commands (:sync, :sort, :dnd, :hooks, :hook test, :q)"),
+        tr("  /type:bug                         Search by tracker issue type (Bug, Story, a Redmine tracker, merge request...)"),
         tr("  :pending [send | drop <n>]        Show changes waiting for the tracker, send them now, or drop entry n")
     };
     for (int r = 0; r < bodyRows; ++r) {
@@ -749,8 +750,10 @@ QString TuiTaskListView::renderTaskList(int bodyRows, int cols) {
                 prioBadge = QStringLiteral("  ") + color + QStringLiteral("[(%1)]").arg(QChar('A' + prio)) + ESC_RESET;
             }
 
+            const QString issueType = sanitizeTerminalText(proxy->data(idx, TaskStoreModel::IssueTypeRole).toString());
             previewLines.append(ESC_BOLD + FG_CYAN + QStringLiteral("  %1").arg(desc) + ESC_RESET
                 + QStringLiteral("  [%1]").arg(statusLabel(status))
+                + (issueType.isEmpty() ? QString() : FG_PURPLE + QStringLiteral("  ‹%1›").arg(issueType) + ESC_RESET)
                 + prioBadge);
 
             const QString listId = proxy->data(idx, TaskStoreModel::ListIdRole).toString();

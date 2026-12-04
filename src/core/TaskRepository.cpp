@@ -29,7 +29,7 @@ QVector<TxtTask> TaskRepository::loadTasks(const QStringList& listIds, bool done
     QString sql = QStringLiteral(
         "SELECT t.id, t.description, t.done, t.status, t.priority, t.creation_date, t.completion_date, "
         "t.duration_seconds, t.timer_seconds, t.remote_key, t.worklog_synced_seconds, t.details, t.comments_json, t.is_viewed, "
-        "t.list_id, COALESCE(l.name, ''), COALESCE(l.provider, 'SQLite'), t.links_json "
+        "t.list_id, COALESCE(l.name, ''), COALESCE(l.provider, 'SQLite'), t.links_json, t.issue_type "
         "FROM tasks t LEFT JOIN lists l ON t.list_id = l.id "
         "WHERE t.done = :done "
     );
@@ -78,6 +78,7 @@ QVector<TxtTask> TaskRepository::loadTasks(const QStringList& listIds, bool done
             remoteKey, syncedSeconds, details, comments, isViewed, lId, lName, lProvider
         );
         task.setLinks(deserializeCommentsList(q.value(17).toString()));
+        task.setIssueType(q.value(18).toString());
         result.append(std::move(task));
     }
     return result;
@@ -92,7 +93,7 @@ std::optional<TxtTask> TaskRepository::loadTask(qint64 taskId, bool* queryError)
     q.prepare(QStringLiteral(
         "SELECT t.id, t.description, t.done, t.status, t.priority, t.creation_date, t.completion_date, "
         "t.duration_seconds, t.timer_seconds, t.remote_key, t.worklog_synced_seconds, t.details, t.comments_json, t.is_viewed, "
-        "t.list_id, COALESCE(l.name, ''), COALESCE(l.provider, 'SQLite'), t.links_json "
+        "t.list_id, COALESCE(l.name, ''), COALESCE(l.provider, 'SQLite'), t.links_json, t.issue_type "
         "FROM tasks t LEFT JOIN lists l ON t.list_id = l.id "
         "WHERE t.id = :id"
     ));
@@ -129,6 +130,7 @@ std::optional<TxtTask> TaskRepository::loadTask(qint64 taskId, bool* queryError)
         remoteKey, syncedSeconds, details, comments, isViewed, lId, lName, lProvider
     );
     task.setLinks(deserializeCommentsList(q.value(17).toString()));
+    task.setIssueType(q.value(18).toString());
     return task;
 }
 
@@ -599,6 +601,15 @@ bool TaskRepository::setRemoteStatusSeen(const QString& listId, const QString& i
     q.bindValue(QStringLiteral(":synced"), nonNullString(syncedStatus));
     q.bindValue(QStringLiteral(":list_id"), listId);
     q.bindValue(QStringLiteral(":key"), issueKey);
+    return q.exec();
+}
+
+bool TaskRepository::setRemoteIssueType(const QString& listId, const QString& issueKey, const QString& issueType) {
+    QSqlQuery q(db());
+    q.prepare(QStringLiteral("UPDATE tasks SET issue_type = :type WHERE list_id = :list_id AND remote_key = :remote_key"));
+    q.bindValue(QStringLiteral(":type"), nonNullString(issueType));
+    q.bindValue(QStringLiteral(":list_id"), listId);
+    q.bindValue(QStringLiteral(":remote_key"), issueKey);
     return q.exec();
 }
 

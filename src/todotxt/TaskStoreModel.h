@@ -34,6 +34,7 @@ public:
         DetailsRole,
         CommentsRole,
         LinksRole,
+        IssueTypeRole,
         IsViewedRole,
         ListIdRole,
         ListNameRole,
