@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [2.0.11] - 2026-12-04
+
 ### Added
 - Moving a tracker task between open statuses (e.g. To-Do → Blocked or Waiting for Reply) is sent to the tracker where it can express that status: Jira through a transition to a status of that name, YouTrack and Redmine through a status mapped to it in the list settings, Nextcloud for In Progress. As before, sending statuses has to be enabled in the list settings.
 - A notification when a Jira or YouTrack issue that blocks an open task ("is blocked by", "depends on") is closed, saying whether other blockers remain. It uses the task-change notification settings; links stored by 2.0.10 are compared from the second sync on.

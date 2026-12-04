@@ -24,6 +24,11 @@
     </ul>
   </description>
   <releases>
+    <release version="2.0.11" date="2026-12-04">
+      <description>
+        <p>Release 2.0.11: status changes between open statuses, title and priority edits are sent to the trackers; a notification when a blocking issue is closed; a view of changes not yet sent; related tasks for Redmine, GitLab merge requests and GitHub pull requests; issue types with a filter; resetting a list's status mapping (schema version 10).</p>
+      </description>
+    </release>
     <release version="2.0.10" date="2026-12-03">
       <description>
         <p>Release 2.0.10: Waiting and On Hold tabs with the new statuses Waiting for Reply and Blocked; related tasks from Jira and YouTrack and merge requests found through links and issue keys; neutral database column names (schema version 8).</p>

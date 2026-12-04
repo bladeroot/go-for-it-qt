@@ -1,3 +1,20 @@
+go-for-it-qt (2.0.11-1) unstable; urgency=medium
+
+  * Release 2.0.11.
+  * Status changes between open statuses, title and priority edits are
+    sent to the trackers that can take them; local status changes are
+    kept by syncs while the tracker status is unchanged.
+  * Notification when an issue that blocks an open task is closed.
+  * Changes not yet sent to a tracker are counted and can be listed,
+    dropped or sent (GUI dialog, TUI :pending).
+  * Related tasks for Redmine, GitLab merge requests and GitHub pull
+    requests; tracker issue types shown and filterable (type:bug).
+  * "Reset to defaults" for a list's status mapping.
+  * Database schema version 10; earlier versions cannot use the
+    upgraded database.
+
+ -- Yurii Myronchuk <bladeroot@gmail.com>  Fri, 04 Dec 2026 16:06:41 +0100
+
 go-for-it-qt (2.0.10-1) unstable; urgency=medium
 
   * Release 2.0.10.
