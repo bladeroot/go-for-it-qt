@@ -3681,6 +3681,61 @@ private slots:
         }
     }
 
+    // The other side of reported links is shown too: the merge request that closes an issue, the sub-tasks
+    // of a parent, the issue a task blocks. Redmine relations name only the issue number, so a key with
+    // another project still finds the task of the list.
+    void testReverseLinksAndRedmineNumbersAreRelated() {
+        const QString dbPath = m_testSandbox.filePath(QStringLiteral("reverse_links.db"));
+        QFile::remove(dbPath);
+        AppController ctrl(QString(), dbPath);
+        DatabaseManager& db = DatabaseManager::instance();
+        const auto addList = [&](const QString& name, const QString& provider) {
+            QVariantMap cfg = ctrl.listManager()->getListConfig(QString());
+            cfg[QStringLiteral("name")] = name;
+            cfg[QStringLiteral("provider")] = provider;
+            cfg[QStringLiteral("serverUrl")] = QStringLiteral("https://%1.example.invalid").arg(provider.toLower());
+            const QString id = ctrl.listManager()->saveListConfig(cfg);
+            [&] { QVERIFY(!id.isEmpty()); }();
+            return id;
+        };
+        const auto addTask = [&](const QString& listId, const QString& key, const QString& text, const QVariantList& links) {
+            TxtTask t = TxtTask::fromSimpleTxt(text, false, false);
+            t.setRemoteKey(key);
+            const qint64 id = db.insertTask(listId, t, 0);
+            [&] { QVERIFY(id > 0); }();
+            if (!links.isEmpty()) [&] { QVERIFY(db.tasks().setRemoteIssueLinks(listId, key, links)); }();
+            return id;
+        };
+        const auto link = [](const QString& kind, const QString& relation, const QString& key) {
+            return QVariantMap{{"kind", kind}, {"relation", relation}, {"key", key}, {"summary", ""}, {"status", ""}};
+        };
+        const auto labels = [&](qint64 taskId) {
+            QStringList got;
+            for (const QVariant& v : ctrl.getTaskLinksById(taskId)) {
+                got << v.toMap().value("label").toString() + QLatin1Char('|') + v.toMap().value("key").toString();
+            }
+            got.sort();
+            return got;
+        };
+        const auto trc = [](const char* s) { return QCoreApplication::translate("gofi::AppController", s); };
+
+        const QString gitlab = addList(QStringLiteral("GL"), QStringLiteral("GitLab"));
+        const qint64 issue = addTask(gitlab, QStringLiteral("GL#grp/proj#12"), QStringLiteral("GL#12 Login broken"), {});
+        addTask(gitlab, QStringLiteral("MR!grp/proj!5"), QStringLiteral("[MR] MR!5 Fix login"), {link("link", "closes", "GL#grp/proj#12")});
+        addTask(gitlab, QStringLiteral("MR!grp/proj!6"), QStringLiteral("[MR] MR!6 Other"), {link("link", "closes", "GL#grp/proj#99")});
+        QCOMPARE(labels(issue), (QStringList{trc("Merge request") + QStringLiteral("|MR!grp/proj!5")}));
+
+        const QString redmine = addList(QStringLiteral("RM"), QStringLiteral("Redmine"));
+        const qint64 parent = addTask(redmine, QStringLiteral("RM#web#7"), QStringLiteral("RM#7 Epic"), {});
+        // Issue 10 reports its parent and that it blocks issue 11, which is stored under project "ops".
+        const qint64 child = addTask(redmine, QStringLiteral("RM#web#10"), QStringLiteral("RM#10 Main"),
+                                     {link("parent", "", "RM#web#7"), link("link", "blocks", "RM#web#11")});
+        const qint64 blocked = addTask(redmine, QStringLiteral("RM#ops#11"), QStringLiteral("RM#11 Ops work"), {});
+        QCOMPARE(labels(child), (QStringList{QStringLiteral("blocks|RM#ops#11"), trc("Parent") + QStringLiteral("|RM#web#7")}));
+        QCOMPARE(labels(parent), (QStringList{trc("Sub-task") + QStringLiteral("|RM#web#10")}));
+        QCOMPARE(labels(blocked), (QStringList{QStringLiteral("is blocked by|RM#web#10")}));
+    }
+
     // Changes and worklogs that have not reached their tracker are listed (all lists, oldest first) and
     // counted; an entry can be dropped, and a confirmed change leaves the list.
     void testPendingRemoteChangesAreListedAndCanBeDropped() {

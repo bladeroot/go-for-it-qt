@@ -42,6 +42,24 @@ QVariantList IssueTrackerService::parseRedminePrioritiesJson(const QByteArray& j
     return result;
 }
 
+// A Redmine relation as seen from one of its issues: the relation object reads "issue_id <type> issue_to_id".
+static QString redmineRelationName(const QString& type, bool outward) {
+    static const QHash<QString, QPair<QString, QString>> names{
+        {QStringLiteral("relates"), {QStringLiteral("relates to"), QStringLiteral("relates to")}},
+        {QStringLiteral("duplicates"), {QStringLiteral("duplicates"), QStringLiteral("is duplicated by")}},
+        {QStringLiteral("duplicated"), {QStringLiteral("is duplicated by"), QStringLiteral("duplicates")}},
+        {QStringLiteral("blocks"), {QStringLiteral("blocks"), QStringLiteral("is blocked by")}},
+        {QStringLiteral("blocked"), {QStringLiteral("is blocked by"), QStringLiteral("blocks")}},
+        {QStringLiteral("precedes"), {QStringLiteral("precedes"), QStringLiteral("follows")}},
+        {QStringLiteral("follows"), {QStringLiteral("follows"), QStringLiteral("precedes")}},
+        {QStringLiteral("copied_to"), {QStringLiteral("copied to"), QStringLiteral("copied from")}},
+        {QStringLiteral("copied_from"), {QStringLiteral("copied from"), QStringLiteral("copied to")}},
+    };
+    const auto it = names.constFind(type);
+    if (it == names.constEnd()) return type;
+    return outward ? it->first : it->second;
+}
+
 QVector<RemoteIssueItem> IssueTrackerService::parseRedmineIssuesJson(const QByteArray& jsonBytes) {
     QVector<RemoteIssueItem> result;
     const QJsonDocument doc = QJsonDocument::fromJson(jsonBytes);
@@ -49,6 +67,16 @@ QVector<RemoteIssueItem> IssueTrackerService::parseRedmineIssuesJson(const QByte
 
     const QJsonArray issues = doc.object().value(QStringLiteral("issues")).toArray();
     result.reserve(issues.size());
+    // Keys of the issues in this response, for relations to them (a relation carries only the issue id).
+    QHash<int, QString> keyById;
+    for (const QJsonValue& val : issues) {
+        const QJsonObject o = val.toObject();
+        const QJsonObject p = o.value(QStringLiteral("project")).toObject();
+        QString ident = p.value(QStringLiteral("identifier")).toString().trimmed();
+        if (ident.isEmpty()) ident = sanitizeTagToken(p.value(QStringLiteral("name")).toString().trimmed());
+        const int oid = o.value(QStringLiteral("id")).toInt();
+        if (oid > 0) keyById.insert(oid, ident.isEmpty() ? QStringLiteral("RM#%1").arg(oid) : QStringLiteral("RM#%1#%2").arg(ident).arg(oid));
+    }
 
     for (const QJsonValue& val : issues) {
         if (!val.isObject()) continue;
@@ -113,6 +141,32 @@ QVector<RemoteIssueItem> IssueTrackerService::parseRedmineIssuesJson(const QByte
         item.remotePriority = priorityName;
         item.priority = prio;
         item.durationSeconds = durationSeconds;
+        // Related issues: the parent, and relations when the query asks for them (include=relations). Other
+        // projects' issues not in this response get this issue's project in their key (getTaskLinksById
+        // still finds them in the list by number).
+        const auto otherKey = [&](int otherId) {
+            return keyById.value(otherId, projectIdent.isEmpty() ? QStringLiteral("RM#%1").arg(otherId)
+                                                                 : QStringLiteral("RM#%1#%2").arg(projectIdent).arg(otherId));
+        };
+        QVariantList links;
+        const int parentId = obj.value(QStringLiteral("parent")).toObject().value(QStringLiteral("id")).toInt();
+        if (parentId > 0) {
+            links.append(QVariantMap{{QStringLiteral("kind"), QStringLiteral("parent")}, {QStringLiteral("relation"), QString()},
+                                     {QStringLiteral("key"), otherKey(parentId)}, {QStringLiteral("summary"), QString()}, {QStringLiteral("status"), QString()}});
+        }
+        for (const QJsonValue& rv : obj.value(QStringLiteral("relations")).toArray()) {
+            const QJsonObject rel = rv.toObject();
+            const int from = rel.value(QStringLiteral("issue_id")).toInt();
+            const int to = rel.value(QStringLiteral("issue_to_id")).toInt();
+            const bool outward = from == id;
+            const int other = outward ? to : from;
+            if (other <= 0 || other == id) continue;
+            links.append(QVariantMap{{QStringLiteral("kind"), QStringLiteral("link")},
+                                     {QStringLiteral("relation"), redmineRelationName(rel.value(QStringLiteral("relation_type")).toString(), outward)},
+                                     {QStringLiteral("key"), otherKey(other)}, {QStringLiteral("summary"), QString()}, {QStringLiteral("status"), QString()}});
+        }
+        item.links = links;
+        item.linksFetched = obj.contains(QStringLiteral("relations"));
         result.append(std::move(item));
     }
     return result;
@@ -170,6 +224,9 @@ void IssueTrackerService::fetchRedmineIssues(const TodoListEntry& entry) {
         if (!queryStr.contains(QStringLiteral("limit="))) {
             queryStr += QStringLiteral("&limit=100");
         }
+    }
+    if (!queryStr.contains(QStringLiteral("include="))) {
+        queryStr += QStringLiteral("&include=relations");  // related issues (Redmine sends parent ids anyway)
     }
     if (queryStr.startsWith(QLatin1Char('?'))) {
         queryStr.remove(0, 1);

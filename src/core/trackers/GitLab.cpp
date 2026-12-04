@@ -186,6 +186,11 @@ QVector<RemoteIssueItem> IssueTrackerService::parseGitLabMergeRequestsJson(const
         item.remotePriority = detectedPriorityName;
         item.priority = prio;
         item.durationSeconds = estSec;
+        if (!projectIdent.isEmpty()) {
+            item.links = closingIssueLinks(rawTitle + QLatin1Char('\n') + description, projectIdent,
+                                           [](const QString& project, const QString& number) { return QStringLiteral("GL#%1#%2").arg(project, number); });
+            item.linksFetched = true;
+        }
         result.append(std::move(item));
     }
     return result;

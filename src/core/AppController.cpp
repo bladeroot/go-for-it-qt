@@ -1540,14 +1540,32 @@ QVariantList AppController::getTaskLinksById(qint64 taskId) const {
     const auto isMergeRequestKey = [](const QString& key) {
         return key.startsWith(QLatin1String("MR!")) || key.startsWith(QLatin1String("PR#"));
     };
+    // A Redmine relation names only the issue number; an issue of another project than the one that reported
+    // it may be stored under a different "RM#<project>#<id>" key in the same list.
+    const auto findRef = [&](const QString& key) -> const RemoteTaskRef* {
+        if (const RemoteTaskRef* ref = byKey.value(key, nullptr)) return ref;
+        if (!key.startsWith(QLatin1String("RM#"))) return nullptr;
+        const QString number = key.section(QLatin1Char('#'), -1);
+        for (const RemoteTaskRef& ref : refs) {
+            if (ref.id != taskId && ref.listId == task->listId() && ref.remoteKey.startsWith(QLatin1String("RM#"))
+                && ref.remoteKey.section(QLatin1Char('#'), -1) == number) {
+                return &ref;
+            }
+        }
+        return nullptr;
+    };
 
     QVariantList result;
     QSet<QString> seen{task->remoteKey()};
     const auto add = [&](QVariantMap link, const QString& url) {
-        const QString key = link.value(QStringLiteral("key")).toString();
-        if (key.isEmpty() || seen.contains(key)) return;
+        const QString reportedKey = link.value(QStringLiteral("key")).toString();
+        if (reportedKey.isEmpty() || seen.contains(reportedKey)) return;
+        const RemoteTaskRef* ref = findRef(reportedKey);
+        const QString key = ref ? ref->remoteKey : reportedKey;
+        if (seen.contains(key)) return;
+        link.insert(QStringLiteral("key"), key);
+        seen.insert(reportedKey);
         seen.insert(key);
-        const RemoteTaskRef* ref = byKey.value(key, nullptr);
         if (ref && link.value(QStringLiteral("summary")).toString().isEmpty()) {
             link.insert(QStringLiteral("summary"), ref->description);
         }
@@ -1571,6 +1589,50 @@ QVariantList AppController::getTaskLinksById(qint64 taskId) const {
 
     // 1. Links reported by the tracker.
     for (const QVariant& v : task->links()) add(v.toMap(), QString());
+
+    // 1b. The other side of links that other tasks report: a merge request that closes this issue, a sub-task
+    // whose parent this is, an issue that this one blocks (when only the other side is synced).
+    if (!task->remoteKey().isEmpty()) {
+        static const QHash<QString, QString> reverse{
+            {QStringLiteral("closes"), QStringLiteral("closed by")},
+            {QStringLiteral("blocks"), QStringLiteral("is blocked by")},
+            {QStringLiteral("is blocked by"), QStringLiteral("blocks")},
+            {QStringLiteral("depends on"), QStringLiteral("is required for")},
+            {QStringLiteral("is required for"), QStringLiteral("depends on")},
+            {QStringLiteral("duplicates"), QStringLiteral("is duplicated by")},
+            {QStringLiteral("is duplicated by"), QStringLiteral("duplicates")},
+            {QStringLiteral("precedes"), QStringLiteral("follows")},
+            {QStringLiteral("follows"), QStringLiteral("precedes")},
+            {QStringLiteral("copied to"), QStringLiteral("copied from")},
+            {QStringLiteral("copied from"), QStringLiteral("copied to")},
+            {QStringLiteral("relates to"), QStringLiteral("relates to")},
+        };
+        for (const RemoteTaskRef& ref : refs) {
+            if (ref.id == taskId) continue;
+            for (const QVariant& v : ref.links) {
+                const QVariantMap l = v.toMap();
+                const QString linkedKey = l.value(QStringLiteral("key")).toString();
+                // The link names this task: by key, or for Redmine by number within the list.
+                const bool namesThis = linkedKey == task->remoteKey()
+                    || (linkedKey.startsWith(QLatin1String("RM#")) && task->remoteKey().startsWith(QLatin1String("RM#"))
+                        && ref.listId == task->listId()
+                        && linkedKey.section(QLatin1Char('#'), -1) == task->remoteKey().section(QLatin1Char('#'), -1));
+                if (!namesThis) continue;
+                const QString kind = l.value(QStringLiteral("kind")).toString();
+                QVariantMap back{{QStringLiteral("key"), ref.remoteKey}};
+                if (kind == QLatin1String("parent")) {
+                    back.insert(QStringLiteral("kind"), QStringLiteral("subtask"));
+                } else if (kind == QLatin1String("subtask")) {
+                    back.insert(QStringLiteral("kind"), QStringLiteral("parent"));
+                } else {
+                    const QString relation = l.value(QStringLiteral("relation")).toString();
+                    back.insert(QStringLiteral("kind"), isMergeRequestKey(ref.remoteKey) ? QStringLiteral("mr") : QStringLiteral("link"));
+                    back.insert(QStringLiteral("relation"), reverse.value(relation.toLower(), relation));
+                }
+                add(back, QString());
+            }
+        }
+    }
 
     QString text = task->description() + QLatin1Char('\n') + task->details();
     for (const QVariant& c : task->comments()) text += QLatin1Char('\n') + c.toMap().value(QStringLiteral("body")).toString();

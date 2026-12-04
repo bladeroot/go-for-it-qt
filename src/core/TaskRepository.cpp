@@ -558,7 +558,7 @@ QVector<RemoteTaskRef> TaskRepository::loadRemoteTaskRefs() const {
     QVector<RemoteTaskRef> result;
     QSqlQuery q(db());
     if (!q.exec(QStringLiteral(
-            "SELECT t.id, t.list_id, COALESCE(l.name, ''), t.remote_key, t.done, t.status, t.description, t.details "
+            "SELECT t.id, t.list_id, COALESCE(l.name, ''), t.remote_key, t.done, t.status, t.description, t.details, t.links_json "
             "FROM tasks t LEFT JOIN lists l ON t.list_id = l.id WHERE t.remote_key != ''"))) {
         return result;
     }
@@ -572,6 +572,7 @@ QVector<RemoteTaskRef> TaskRepository::loadRemoteTaskRefs() const {
         ref.status = q.value(5).toString();
         ref.description = q.value(6).toString();
         ref.details = q.value(7).toString();
+        ref.links = deserializeCommentsList(q.value(8).toString());
         result.append(std::move(ref));
     }
     return result;

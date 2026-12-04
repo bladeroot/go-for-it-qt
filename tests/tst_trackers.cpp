@@ -3960,6 +3960,85 @@ private slots:
     // the tracker may not be able to express it (GitHub has no "waiting"), or sending it is still pending.
     // Once the tracker's status changes, the tracker wins; a changed status mapping applies to tasks that
     // were not edited locally.
+    // Redmine reports the parent and (with include=relations) relations by issue id; GitLab merge requests
+    // and GitHub pull requests name the issues they close with closing keywords.
+    void testRedmineGitLabAndGitHubRelationsAreParsed() {
+        const auto linkList = [](const QVariantList& links) {
+            QStringList got;
+            for (const QVariant& v : links) {
+                const QVariantMap m = v.toMap();
+                got << QStringLiteral("%1|%2|%3").arg(m.value("kind").toString(), m.value("relation").toString(), m.value("key").toString());
+            }
+            return got;
+        };
+        const QByteArray rmJson = "{\"issues\":[\n"
+            "            {\"id\":10,\"subject\":\"Main\",\"status\":{\"id\":1,\"name\":\"New\"},\"project\":{\"name\":\"Web\",\"identifier\":\"web\"},\n"
+            "             \"parent\":{\"id\":7},\n"
+            "             \"relations\":[{\"id\":1,\"issue_id\":10,\"issue_to_id\":11,\"relation_type\":\"blocks\"},\n"
+            "                          {\"id\":2,\"issue_id\":12,\"issue_to_id\":10,\"relation_type\":\"blocks\"},\n"
+            "                          {\"id\":3,\"issue_id\":10,\"issue_to_id\":40,\"relation_type\":\"relates\"}]},\n"
+            "            {\"id\":11,\"subject\":\"Other\",\"status\":{\"id\":1,\"name\":\"New\"},\"project\":{\"name\":\"Ops\",\"identifier\":\"ops\"}},\n"
+            "            {\"id\":12,\"subject\":\"Third\",\"status\":{\"id\":1,\"name\":\"New\"},\"project\":{\"name\":\"Web\",\"identifier\":\"web\"}}\n"
+            "        ],\"total_count\":3}";
+        const QVector<RemoteIssueItem> rm = IssueTrackerService::parseRedmineIssuesJson(rmJson);
+        QCOMPARE(rm.size(), 3);
+        QVERIFY(rm.at(0).linksFetched);
+        QVERIFY(!rm.at(1).linksFetched);  // no "relations" field: stored links are kept
+        QCOMPARE(linkList(rm.at(0).links), (QStringList{
+            QStringLiteral("parent||RM#web#7"),
+            QStringLiteral("link|blocks|RM#ops#11"),         // key of the issue in this response
+            QStringLiteral("link|is blocked by|RM#web#12"),  // seen from the other side
+            QStringLiteral("link|relates to|RM#web#40")}));  // not in the response: this issue's project
+
+        const QByteArray mrJson = "[{\"iid\":5,\"title\":\"Fix login, closes #12\",\"state\":\"opened\",\n"
+            "            \"description\":\"Also fixes grp/other#3 and #4.\\nResolves: https://gitlab.example.invalid/grp/third/-/issues/9\\nSee #77 (not closed).\",\n"
+            "            \"web_url\":\"https://gitlab.example.invalid/grp/proj/-/merge_requests/5\",\"labels\":[]}]";
+        const QVector<RemoteIssueItem> mr = IssueTrackerService::parseGitLabMergeRequestsJson(mrJson);
+        QCOMPARE(mr.size(), 1);
+        QVERIFY(mr.first().linksFetched);
+        QCOMPARE(linkList(mr.first().links), (QStringList{
+            QStringLiteral("link|closes|GL#grp/proj#12"), QStringLiteral("link|closes|GL#grp/other#3"),
+            QStringLiteral("link|closes|GL#grp/proj#4"), QStringLiteral("link|closes|GL#grp/third#9")}));
+        QVERIFY(IssueTrackerService::parseGitLabIssuesJson("[{\"iid\":12,\"title\":\"Closes #1\",\"state\":\"opened\",\n"
+            "            \"web_url\":\"https://gitlab.example.invalid/grp/proj/-/issues/12\",\"labels\":[]}]").first().links.isEmpty());
+
+        const QByteArray prJson = "{\"total_count\":1,\"items\":[{\"number\":8,\"title\":\"Fixes #5\",\"state\":\"open\",\n"
+            "            \"body\":\"closes owner2/lib#7, https://github.com/o/r/issues/2\",\"pull_request\":{},\n"
+            "            \"repository_url\":\"https://api.github.com/repos/o/r\",\"labels\":[]}]}";
+        const QVector<RemoteIssueItem> pr = IssueTrackerService::parseGitHubIssuesJson(prJson);
+        QCOMPARE(pr.size(), 1);
+        QVERIFY(pr.first().linksFetched);
+        QCOMPARE(linkList(pr.first().links), (QStringList{
+            QStringLiteral("link|closes|GH#o/r#5"), QStringLiteral("link|closes|GH#owner2/lib#7"), QStringLiteral("link|closes|GH#o/r#2")}));
+
+        // The Redmine sync asks for relations, unless the user's query has its own include=.
+        QTcpServer server;
+        if (!server.listen(QHostAddress::LocalHost, 0)) QSKIP("Cannot bind to loopback port in restricted sandbox");
+        QStringList targets;
+        serveHttp(server, [&targets](const QByteArray&, const QByteArray& target, const QByteArray&) {
+            targets << QString::fromUtf8(target);
+            return httpResponse("200 OK", "application/json", "{\"issues\":[],\"total_count\":0,\"offset\":0,\"limit\":100}");
+        });
+        DatabaseManager& db = DatabaseManager::instance();
+        QVERIFY(db.initialize(m_testSandbox.filePath(QStringLiteral("redmine_relations.db"))));
+        TodoListEntry entry;
+        entry.id = QStringLiteral("rm_rel");
+        entry.name = QStringLiteral("RM");
+        entry.provider = QStringLiteral("Redmine");
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+        entry.apiToken = QStringLiteral("token");
+        entry.statusMapping[QStringLiteral("_statuses_fetched")] = 1;
+        QVERIFY(db.saveList(entry, 0));
+        IssueTrackerService svc;
+        svc.syncListIssues(entry);
+        QTRY_VERIFY_WITH_TIMEOUT(!svc.isSyncing(), 5000);
+        bool asked = false;
+        for (const QString& t : targets) if (t.startsWith(QStringLiteral("/issues.json")) && t.contains(QStringLiteral("include=relations"))) asked = true;
+        QVERIFY2(asked, qPrintable(targets.join(QStringLiteral(" | "))));
+        db.close();
+        server.close();
+    }
+
     void testClosedBlockerIsAnnounced() {
         // The parsers record whether a linked issue is closed: Jira by the status category, YouTrack by "resolved".
         const auto jiraIssue = [](const QString& key, const QString& status, const QString& opsCategory, const QString& docsCategory) {

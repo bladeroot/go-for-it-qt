@@ -2,6 +2,8 @@
 
 #include "IssueTrackerService.h"
 #include <QRegularExpression>
+#include <QSet>
+#include <QVariantList>
 
 namespace gofi {
 
@@ -187,6 +189,38 @@ inline int resolveRedmineStatusId(const QVariantMap& statusMapping, bool done) {
     }
 
     return fallbackId;
+}
+
+// Issues a merge / pull request closes, from GitLab / GitHub closing keywords in its text ("Closes #12",
+// "fixes group/proj#3, #4", or an issue URL after the keyword). `defaultProject` completes a bare "#12";
+// `issueKey(project, number)` builds the key the issue has in its list. Returns link maps (kind "link",
+// relation "closes").
+template <typename KeyFn>
+inline QVariantList closingIssueLinks(const QString& text, const QString& defaultProject, KeyFn issueKey) {
+    static const QRegularExpression keywordRe(QStringLiteral(
+        R"((?<![\w-])(?:close[sd]?|closing|fix(?:e[sd]|ing)?|resolve[sd]?|resolving|implement(?:s|ed|ing)?)\s*:?\s+)"
+        R"(((?:(?:https?://\S+?/issues/\d+|(?:[\w.\-]+/)*[\w.\-]*#\d+)(?:\s*(?:,|\band\b)\s*)?)+))"),
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression refRe(QStringLiteral(
+        R"(https?://[^/\s]+/(\S+?)(?:/-)?/issues/(\d+)|((?:[\w.\-]+/)*[\w.\-]*)#(\d+))"));
+    QVariantList links;
+    QSet<QString> seen;
+    for (auto it = keywordRe.globalMatch(text); it.hasNext();) {
+        const QString refs = it.next().captured(1);
+        for (auto r = refRe.globalMatch(refs); r.hasNext();) {
+            const auto m = r.next();
+            const QString project = !m.captured(1).isEmpty() ? m.captured(1)
+                : (!m.captured(3).isEmpty() && m.captured(3).contains(QLatin1Char('/')) ? m.captured(3) : defaultProject);
+            const QString number = !m.captured(2).isEmpty() ? m.captured(2) : m.captured(4);
+            if (project.isEmpty() || number.isEmpty()) continue;
+            const QString key = issueKey(project, number);
+            if (seen.contains(key)) continue;
+            seen.insert(key);
+            links.append(QVariantMap{{QStringLiteral("kind"), QStringLiteral("link")}, {QStringLiteral("relation"), QStringLiteral("closes")},
+                                     {QStringLiteral("key"), key}, {QStringLiteral("summary"), QString()}, {QStringLiteral("status"), QString()}});
+        }
+    }
+    return links;
 }
 
 } // namespace gofi

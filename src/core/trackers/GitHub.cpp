@@ -134,6 +134,11 @@ QVector<RemoteIssueItem> IssueTrackerService::parseGitHubIssuesJson(const QByteA
         item.remotePriority = detectedPriorityName;
         item.priority = prio;
         item.durationSeconds = 0;
+        if (isPr && !fullRepo.isEmpty()) {
+            item.links = closingIssueLinks(title + QLatin1Char('\n') + body, fullRepo,
+                                           [](const QString& repo, const QString& number) { return QStringLiteral("GH#%1#%2").arg(repo, number); });
+            item.linksFetched = true;
+        }
         result.append(std::move(item));
     }
     return result;

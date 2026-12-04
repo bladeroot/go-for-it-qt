@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A notification when a Jira or YouTrack issue that blocks an open task ("is blocked by", "depends on") is closed, saying whether other blockers remain. It uses the task-change notification settings; links stored by 2.0.10 are compared from the second sync on.
 - What has not reached a tracker yet (status, description and comment changes, unconfirmed worklogs) is counted in the header (⇡ N) and in the TUI tab row, and listed in a dialog and with `:pending` in the TUI. A change can be dropped there, and "Send now" syncs the lists concerned; worklogs older than 14 days, which are no longer retried, are marked.
 
+- Related tasks for Redmine (parent and relations; the sync asks for `include=relations` unless the list query has its own `include=`), GitLab merge requests and GitHub pull requests (the issues they close with "Closes #12", "fixes group/proj#3" and similar). The other side of a link is shown too: an issue lists the merge request that closes it, a parent its sub-tasks, a blocked task what blocks it.
+
 ### Fixed
 - A status changed locally is no longer undone by the next sync while the tracker still reports the same status; this covers trackers that cannot express it (GitHub has no "waiting") and changes that are not sent. When the status changes on the tracker, the tracker's status applies.
 

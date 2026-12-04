@@ -24,6 +24,7 @@ struct RemoteTaskRef {
     QString status;
     QString description;
     QString details;
+    QVariantList links;  // related issues reported by the tracker (TxtTask::links)
 };
 
 // The status bookkeeping of one tracker task (see DatabaseSchema::addRemoteStatusColumns).
