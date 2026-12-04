@@ -652,8 +652,30 @@ bool AppController::changeTaskPriority(int view, int proxyRow, const QString& pr
         }
     }
 
+    const TxtTask before = store->taskAt(sourceRow);
     const QModelIndex idx = store->index(sourceRow, 0);
-    return store->setData(idx, prio, TaskStoreModel::PriorityRole);
+    if (!store->setData(idx, prio, TaskStoreModel::PriorityRole)) return false;
+    queueTrackerEdits(before, store->taskAt(sourceRow));
+    return true;
+}
+
+void AppController::queueTrackerEdits(const TxtTask& before, const TxtTask& after) {
+    if (after.remoteKey().isEmpty()) return;
+    const int listIdx = m_listManager.indexOfId(after.listId().isEmpty() ? m_currentListId : after.listId());
+    if (listIdx < 0) return;
+    const TodoListEntry listEntry = m_listManager.entry(listIdx);
+    if (listEntry.provider == QStringLiteral("SQLite") || listEntry.provider == QStringLiteral("Todo.txt")) return;
+    // Only a changed tracker title counts: editing a tag or the due date of the task leaves it alone.
+    const QString oldTitle = IssueTrackerService::remoteTitleFromDescription(before.description(), before.remoteKey());
+    const QString newTitle = IssueTrackerService::remoteTitleFromDescription(after.description(), after.remoteKey());
+    if (!newTitle.isEmpty() && newTitle != oldTitle) {
+        m_issueTracker.queueFieldChange(listEntry, after.remoteKey(), QString::fromLatin1(OutboxRepository::TitleKind), newTitle);
+    }
+    if (before.priority() != after.priority()) {
+        const QString letter = after.priority() == TxtTask::NoPriority ? QStringLiteral("none")
+                                                                       : QString(QChar(QLatin1Char('A').unicode() + after.priority()));
+        m_issueTracker.queueFieldChange(listEntry, after.remoteKey(), QString::fromLatin1(OutboxRepository::PriorityKind), letter);
+    }
 }
 
 bool AppController::updateTaskText(int view, int proxyRow, const QString& simpleText) {
@@ -663,9 +685,11 @@ bool AppController::updateTaskText(int view, int proxyRow, const QString& simple
     const int sourceRow = proxy.mapToSourceRow(proxyRow);
     if (sourceRow < 0) return false;
 
+    const TxtTask before = store->taskAt(sourceRow);
     if (!store->updateTaskText(sourceRow, simpleText)) {
         return false;
     }
+    queueTrackerEdits(before, store->taskAt(sourceRow));
     if (!fromDoneList && sourceRow == m_activeTodoRow) {
         syncActiveTaskToTimer();
     }
@@ -826,8 +850,11 @@ bool AppController::changeTaskPriorityById(qint64 taskId, const QString& priorit
                         prio = static_cast<quint8>(ch.unicode() - 'A');
                     }
                 }
+                const TxtTask before = tasks.at(i);
                 const QModelIndex idx = store->index(i, 0);
-                return store->setData(idx, prio, TaskStoreModel::PriorityRole);
+                if (!store->setData(idx, prio, TaskStoreModel::PriorityRole)) return false;
+                queueTrackerEdits(before, store->taskAt(i));
+                return true;
             }
         }
     }
@@ -1291,6 +1318,10 @@ QVariantList AppController::pendingRemoteChanges() const {
                  : tr("Status → %1").arg(statusName(status));
         } else if (e.kind == QLatin1String(OutboxRepository::DescriptionKind)) {
             text = tr("Description");
+        } else if (e.kind == QLatin1String(OutboxRepository::TitleKind)) {
+            text = tr("Title → %1").arg(e.payload);
+        } else if (e.kind == QLatin1String(OutboxRepository::PriorityKind)) {
+            text = tr("Priority → %1").arg(e.payload == QLatin1String("none") ? tr("none") : e.payload);
         } else {
             QString first = e.payload.trimmed().section(QLatin1Char('\n'), 0, 0);
             if (first.size() > 60) first = first.left(59) + QStringLiteral("…");

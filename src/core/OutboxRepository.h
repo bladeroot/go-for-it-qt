@@ -13,7 +13,7 @@ struct OutboxEntry {
     qint64 id = -1;
     QString listId;
     QString issueKey;
-    QString kind;      // "status", "description" or "comment"
+    QString kind;      // "status", "description", "comment", "title" or "priority"
     QString payload;   // local status, description text or comment text
     bool done = false; // status: closed (true) or reopened
     int attempts = 0;
@@ -25,6 +25,8 @@ public:
     static constexpr const char* StatusKind = "status";
     static constexpr const char* DescriptionKind = "description";
     static constexpr const char* CommentKind = "comment";
+    static constexpr const char* TitleKind = "title";        // payload: the tracker title
+    static constexpr const char* PriorityKind = "priority";  // payload: local priority "A".."E" or "none"
 
     explicit OutboxRepository(DatabaseManager* db = nullptr);
 

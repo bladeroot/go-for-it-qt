@@ -85,6 +85,7 @@ set(GOFI_CORE_SOURCES
     src/core/trackers/TrackerMapping.cpp
     src/core/trackers/GitHub.cpp
     src/core/trackers/GitLab.cpp
+    src/core/trackers/IssueFields.cpp
     src/core/trackers/Todoist.cpp
     src/core/trackers/Nextcloud.cpp
     src/core/trackers/Redmine.cpp

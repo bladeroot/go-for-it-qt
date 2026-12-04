@@ -15,7 +15,7 @@ namespace gofi {
 // Todoist API v1 (REST v2 and Sync v9 were shut down): https://developer.todoist.com/api/v1/
 // Task ids are opaque strings; the old numeric REST v2 ids are rejected and are translated
 // with /api/v1/id_mappings. Lists are paginated with `cursor` / `next_cursor`.
-static QString todoistApiBase(const TodoListEntry& entry) {
+QString todoistApiBase(const TodoListEntry& entry) {
     QString base = entry.serverUrl.trimmed();
     if (base.isEmpty()) base = QStringLiteral("https://api.todoist.com");
     if (!base.startsWith(QStringLiteral("http://"), Qt::CaseInsensitive)

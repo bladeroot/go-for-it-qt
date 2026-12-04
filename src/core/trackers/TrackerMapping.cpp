@@ -271,7 +271,7 @@ quint8 IssueTrackerService::mapRemotePriorityToLocal(const QString& remotePriori
     return mapPriorityName(p);
 }
 
-QVariantList IssueTrackerService::defaultPrioritiesForProvider(const QString& provider, const QVariantMap& existingMapping) const {
+QVariantList IssueTrackerService::priorityDefaults(const QString& provider, const QVariantMap& existingMapping) {
     struct DefaultPrio {
         const char* name;
         const char* local;

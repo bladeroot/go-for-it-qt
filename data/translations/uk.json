@@ -715,5 +715,12 @@
   "Reset by status name (%1)": "Скинуто за назвами статусів (%1)",
   "Filter by word, +project, @context, priority:a-c, type:bug...": "Фільтр за словом, +проєктом, @контекстом, priority:a-c, type:bug...",
   "All types": "Усі типи",
-  "  /type:bug                         Search by tracker issue type (Bug, Story, a Redmine tracker, merge request...)": "  /type:bug                         Пошук за типом задачі в трекері (Bug, Story, трекер Redmine, merge request...)"
+  "  /type:bug                         Search by tracker issue type (Bug, Story, a Redmine tracker, merge request...)": "  /type:bug                         Пошук за типом задачі в трекері (Bug, Story, трекер Redmine, merge request...)",
+  "Title → %1": "Заголовок → %1",
+  "Priority → %1": "Пріоритет → %1",
+  "none": "немає",
+  "Gave up sending a change of %1 to %2 after %3 attempts.": "Не вдалося надіслати зміну %1 у %2 після %3 спроб.",
+  "Failed to update %1 on %2: %3": "Не вдалося оновити %1 у %2: %3",
+  "Updated %1 on %2.": "Оновлено %1 у %2.",
+  "no VTODO in the calendar object": "в об'єкті календаря немає VTODO"
 }

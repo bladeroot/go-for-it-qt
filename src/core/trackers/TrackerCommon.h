@@ -191,6 +191,9 @@ inline int resolveRedmineStatusId(const QVariantMap& statusMapping, bool done) {
     return fallbackId;
 }
 
+// Todoist API v1 base URL of a list (defined in Todoist.cpp).
+QString todoistApiBase(const TodoListEntry& entry);
+
 // Issues a merge / pull request closes, from GitLab / GitHub closing keywords in its text ("Closes #12",
 // "fixes group/proj#3, #4", or an issue URL after the keyword). `defaultProject` completes a bare "#12";
 // `issueKey(project, number)` builds the key the issue has in its list. Returns link maps (kind "link",

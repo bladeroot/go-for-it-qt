@@ -4091,6 +4091,83 @@ private slots:
         db.close();
     }
 
+    // Title and priority edits: the tracker title is taken from the task text, the priority through the list's
+    // mapping (or the default scale), and each tracker gets its own request.
+    void testTitleAndPriorityEditsBuildTrackerRequests() {
+        using S = IssueTrackerService;
+        QCOMPARE(S::remoteTitleFromDescription(QStringLiteral("HQD-1 Fix billing +hqd @in_progress"), QStringLiteral("HQD-1")), QStringLiteral("Fix billing"));
+        QCOMPARE(S::remoteTitleFromDescription(QStringLiteral("(A) 2026-01-02 HQD-1 Fix billing due:2026-02-01"), QStringLiteral("HQD-1")), QStringLiteral("Fix billing"));
+        QCOMPARE(S::remoteTitleFromDescription(QStringLiteral("[DRAFT MR] MR!5 Fix C+ parser +proj @draft"), QStringLiteral("MR!grp/proj!5")), QStringLiteral("Fix C+ parser"));
+        QCOMPARE(S::remoteTitleFromDescription(QStringLiteral("GL#12 Login broken +proj +bug @opened"), QStringLiteral("GL#grp/proj#12")), QStringLiteral("Login broken"));
+        QCOMPARE(S::remoteTitleFromDescription(QStringLiteral("TD#6Xab Buy milk @open"), QStringLiteral("TD#6Xab")), QStringLiteral("Buy milk"));
+        QCOMPARE(S::remoteTitleFromDescription(QStringLiteral("Plain local task"), QString()), QStringLiteral("Plain local task"));
+
+        TodoListEntry jira;
+        jira.id = QStringLiteral("j");
+        jira.provider = QStringLiteral("Jira");
+        jira.serverUrl = QStringLiteral("https://jira.example.invalid");
+        QCOMPARE(S::remotePriorityFor(jira, QStringLiteral("A")), QStringLiteral("Highest"));
+        QCOMPARE(S::remotePriorityFor(jira, QStringLiteral("none")), QString());
+        jira.priorityMapping = QVariantMap{{QStringLiteral("Blocker"), QStringLiteral("A")}, {QStringLiteral("Major"), QStringLiteral("B")}};
+        QCOMPARE(S::remotePriorityFor(jira, QStringLiteral("B")), QStringLiteral("Major"));
+        QCOMPARE(S::remotePriorityFor(jira, QStringLiteral("D")), QString());
+        TodoListEntry todoist;
+        todoist.provider = QStringLiteral("Todoist");
+        QCOMPARE(S::remotePriorityFor(todoist, QStringLiteral("A")), QStringLiteral("4"));
+        QCOMPARE(S::remotePriorityFor(todoist, QStringLiteral("none")), QStringLiteral("1"));
+        QCOMPARE(S::remotePriorityFor(todoist, QStringLiteral("D")), QString());  // parsed back as none: not sent
+        todoist.priorityMapping = QVariantMap{{QStringLiteral("Priority 4"), QStringLiteral("B")}};
+        QCOMPARE(S::remotePriorityFor(todoist, QStringLiteral("B")), QStringLiteral("4"));
+        TodoListEntry nextcloud;
+        nextcloud.provider = QStringLiteral("Nextcloud");
+        QCOMPARE(S::remotePriorityFor(nextcloud, QStringLiteral("B")), QStringLiteral("5"));
+        TodoListEntry github;
+        github.provider = QStringLiteral("GitHub");
+        QVERIFY(!S::canSendPriority(github, QStringLiteral("A")));
+        QVERIFY(S::canSendTitle(github));
+
+        const auto req = [](const TodoListEntry& e, const QString& key, const char* kind, const QString& value) {
+            const S::FieldUpdateRequest r = S::buildFieldUpdateRequest(e, key, QString::fromLatin1(kind), value);
+            return r.valid ? QStringLiteral("%1 %2 %3").arg(QString::fromLatin1(r.method), r.url.toString(), QString::fromUtf8(r.body)) : QStringLiteral("<none>");
+        };
+        QCOMPARE(req(jira, QStringLiteral("HQD-1"), "title", QStringLiteral("New")),
+                 QStringLiteral("PUT https://jira.example.invalid/rest/api/2/issue/HQD-1 {\"fields\":{\"summary\":\"New\"}}"));
+        QCOMPARE(req(jira, QStringLiteral("HQD-1"), "priority", QStringLiteral("A")),
+                 QStringLiteral("PUT https://jira.example.invalid/rest/api/2/issue/HQD-1 {\"fields\":{\"priority\":{\"name\":\"Blocker\"}}}"));
+        TodoListEntry yt;
+        yt.provider = QStringLiteral("YouTrack");
+        yt.serverUrl = QStringLiteral("https://yt.example.invalid");
+        QCOMPARE(req(yt, QStringLiteral("YT-3"), "title", QStringLiteral("New")),
+                 QStringLiteral("POST https://yt.example.invalid/api/issues/YT-3?fields=id {\"summary\":\"New\"}"));
+        QCOMPARE(req(yt, QStringLiteral("YT-3"), "priority", QStringLiteral("B")),
+                 QStringLiteral("POST https://yt.example.invalid/api/commands {\"issues\":[{\"idReadable\":\"YT-3\"}],\"query\":\"Priority {Major}\"}"));
+        github.serverUrl = QStringLiteral("https://github.com");
+        QCOMPARE(req(github, QStringLiteral("PR#o/r#8"), "title", QStringLiteral("New")),
+                 QStringLiteral("PATCH https://api.github.com/repos/o/r/issues/8 {\"title\":\"New\"}"));
+        QCOMPARE(req(github, QStringLiteral("GH#o/r#8"), "priority", QStringLiteral("A")), QStringLiteral("<none>"));
+        TodoListEntry gitlab;
+        gitlab.provider = QStringLiteral("GitLab");
+        gitlab.serverUrl = QStringLiteral("https://gitlab.example.invalid");
+        QCOMPARE(req(gitlab, QStringLiteral("MR!grp/proj!5"), "title", QStringLiteral("New")),
+                 QStringLiteral("PUT https://gitlab.example.invalid/api/v4/projects/grp%2Fproj/merge_requests/5 {\"title\":\"New\"}"));
+        QCOMPARE(req(gitlab, QStringLiteral("GL#grp/proj#12"), "title", QStringLiteral("New")),
+                 QStringLiteral("PUT https://gitlab.example.invalid/api/v4/projects/grp%2Fproj/issues/12 {\"title\":\"New\"}"));
+        TodoListEntry redmine;
+        redmine.provider = QStringLiteral("Redmine");
+        redmine.serverUrl = QStringLiteral("https://rm.example.invalid");
+        QCOMPARE(req(redmine, QStringLiteral("RM#web#7"), "title", QStringLiteral("New")),
+                 QStringLiteral("PUT https://rm.example.invalid/issues/7.json {\"issue\":{\"subject\":\"New\"}}"));
+        QCOMPARE(req(todoist, QStringLiteral("TD#6Xab"), "priority", QStringLiteral("B")),
+                 QStringLiteral("POST https://api.todoist.com/api/v1/tasks/6Xab {\"priority\":4}"));
+
+        const QString ics = QStringLiteral("BEGIN:VCALENDAR\r\nBEGIN:VTODO\r\nUID:x\r\nSUMMARY:Old\r\nBEGIN:VALARM\r\nSUMMARY:Alarm\r\nEND:VALARM\r\nEND:VTODO\r\nEND:VCALENDAR\r\n");
+        QCOMPARE(S::replaceVTodoProperty(ics, QStringLiteral("SUMMARY"), QStringLiteral("SUMMARY:New")),
+                 QStringLiteral("BEGIN:VCALENDAR\r\nBEGIN:VTODO\r\nUID:x\r\nSUMMARY:New\r\nBEGIN:VALARM\r\nSUMMARY:Alarm\r\nEND:VALARM\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"));
+        QCOMPARE(S::replaceVTodoProperty(QStringLiteral("BEGIN:VTODO\r\nUID:x\r\nEND:VTODO\r\n"), QStringLiteral("PRIORITY"), QStringLiteral("PRIORITY:5")),
+                 QStringLiteral("BEGIN:VTODO\r\nUID:x\r\nPRIORITY:5\r\nEND:VTODO\r\n"));
+        QCOMPARE(S::replaceVTodoProperty(QStringLiteral("no calendar"), QStringLiteral("SUMMARY"), QStringLiteral("SUMMARY:x")), QString());
+    }
+
     void testClosedBlockerIsAnnounced() {
         // The parsers record whether a linked issue is closed: Jira by the status category, YouTrack by "resolved".
         const auto jiraIssue = [](const QString& key, const QString& status, const QString& opsCategory, const QString& docsCategory) {

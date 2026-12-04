@@ -116,7 +116,9 @@ void IssueTrackerService::sendOutboxEntry(const TodoListEntry& listEntry, const 
                                  ? tr("Gave up sending the status of %1 to %2 after %3 attempts.")
                                  : entry.kind == QLatin1String(OutboxRepository::DescriptionKind)
                                        ? tr("Gave up sending the description of %1 to %2 after %3 attempts.")
-                                       : tr("Gave up sending a comment on %1 to %2 after %3 attempts."))
+                                 : entry.kind == QLatin1String(OutboxRepository::CommentKind)
+                                       ? tr("Gave up sending a comment on %1 to %2 after %3 attempts.")
+                                       : tr("Gave up sending a change of %1 to %2 after %3 attempts."))
                                 .arg(entry.issueKey, listEntry.provider).arg(MaxOutboxAttempts);
         setStatusMessage(msg);
         emit syncFailed(listEntry.id, msg);
@@ -131,6 +133,8 @@ void IssueTrackerService::sendOutboxEntry(const TodoListEntry& listEntry, const 
         updateIssueDescription(listEntry, entry.issueKey, entry.payload);
     } else if (entry.kind == QLatin1String(OutboxRepository::CommentKind)) {
         postIssueComment(listEntry, entry.issueKey, entry.payload);
+    } else if (entry.kind == QLatin1String(OutboxRepository::TitleKind) || entry.kind == QLatin1String(OutboxRepository::PriorityKind)) {
+        updateIssueFieldRemote(listEntry, entry.issueKey, entry.kind, entry.payload);
     }
 }
 
@@ -384,8 +388,10 @@ void IssueTrackerService::processSyncedItems(const TodoListEntry& entry,
     bool hasDbError = false;
     // A status change still waiting in the outbox wins over the tracker's (older) status.
     QHash<QString, QString> queuedStatus;
+    QHash<QString, QString> queuedPriority;  // likewise a priority edit that has not reached the tracker
     for (const OutboxEntry& e : db.outbox().loadOutbox(entry.id)) {
         if (e.kind == QLatin1String(OutboxRepository::StatusKind)) queuedStatus.insert(e.issueKey, e.payload);
+        if (e.kind == QLatin1String(OutboxRepository::PriorityKind)) queuedPriority.insert(e.issueKey, e.payload);
     }
     // A status changed locally is kept while the tracker still reports the status the last sync saw: the
     // tracker cannot express every local status (e.g. "waiting" on GitHub), and a change that could not be
@@ -407,6 +413,11 @@ void IssueTrackerService::processSyncedItems(const TodoListEntry& entry,
             if (mapped != TxtTask::NoPriority || entry.priorityMapping.contains(item.remotePriority)) {
                 localPriority = mapped;
             }
+        }
+        if (queuedPriority.contains(item.key)) {
+            const QString letter = queuedPriority.value(item.key);
+            localPriority = letter.size() == 1 && letter.at(0) >= QLatin1Char('A') && letter.at(0) <= QLatin1Char('Z')
+                ? static_cast<quint8>(letter.at(0).unicode() - 'A') : TxtTask::NoPriority;
         }
         bool isNew = false;
         QString oldStatus;

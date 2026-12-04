@@ -266,6 +266,8 @@ private:
     qint64 m_lastDataVersion = -1;
     int m_pendingRemoteCount = 0;
     QString m_listsSignature;
+    // Queues the title / priority edit of a tracker task for its tracker (IssueTrackerService::queueFieldChange).
+    void queueTrackerEdits(const TxtTask& before, const TxtTask& after);
     QSet<qint64> m_retriedWorklogIds;  // activity_log ids posted (or retried) during this run
     QSet<QString> m_notifiedDueReminders;  // "<task id>|<due date>|<kind>" reminded on m_dueRemindersDay
     QDate m_dueRemindersDay;

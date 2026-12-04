@@ -715,5 +715,12 @@
   "Reset by status name (%1)": "Ripristinato in base al nome dello stato (%1)",
   "Filter by word, +project, @context, priority:a-c, type:bug...": "Filtra per parola, +progetto, @contesto, priority:a-c, type:bug...",
   "All types": "Tutti i tipi",
-  "  /type:bug                         Search by tracker issue type (Bug, Story, a Redmine tracker, merge request...)": "  /type:bug                         Cerca per tipo di issue (Bug, Story, tracker Redmine, merge request...)"
+  "  /type:bug                         Search by tracker issue type (Bug, Story, a Redmine tracker, merge request...)": "  /type:bug                         Cerca per tipo di issue (Bug, Story, tracker Redmine, merge request...)",
+  "Title → %1": "Titolo → %1",
+  "Priority → %1": "Priorità → %1",
+  "none": "nessuna",
+  "Gave up sending a change of %1 to %2 after %3 attempts.": "Invio di una modifica di %1 a %2 abbandonato dopo %3 tentativi.",
+  "Failed to update %1 on %2: %3": "Impossibile aggiornare %1 su %2: %3",
+  "Updated %1 on %2.": "%1 aggiornato su %2.",
+  "no VTODO in the calendar object": "nessun VTODO nell'oggetto del calendario"
 }

@@ -94,6 +94,30 @@ public:
     // Otherwise the status stays local (and is kept by later syncs while the tracker's status is unchanged).
     [[nodiscard]] static bool canSendStatus(const TodoListEntry& listEntry, const QString& localStatus);
     void queueDescriptionChange(const TodoListEntry& listEntry, const QString& issueKey, const QString& markdownDetails);
+    // A title ("title", the tracker title) or priority ("priority", local "A".."E" / "none") edit, queued only
+    // where the tracker can take it (canSendTitle / canSendPriority).
+    void queueFieldChange(const TodoListEntry& listEntry, const QString& issueKey, const QString& kind, const QString& value);
+    // Jira, YouTrack, GitHub, GitLab, Redmine, Todoist and Nextcloud take a new title.
+    [[nodiscard]] static bool canSendTitle(const TodoListEntry& listEntry);
+    // A priority goes where the list's mapping (or the default scale) names a remote priority for it: Jira,
+    // YouTrack, Todoist (A, B, C, none), Nextcloud (A, B, C, none). GitHub / GitLab labels and Redmine are not sent.
+    [[nodiscard]] static bool canSendPriority(const TodoListEntry& listEntry, const QString& localPriority);
+    [[nodiscard]] static QString remotePriorityFor(const TodoListEntry& listEntry, const QString& localPriority);
+    // The tracker title in a synced task's text: without the key in front, the "[MR]" marker, a priority or
+    // date prefix, and the trailing +project / @status / key:value tags the sync and todo.txt add.
+    [[nodiscard]] static QString remoteTitleFromDescription(const QString& description, const QString& remoteKey);
+    struct FieldUpdateRequest {
+        QByteArray method;
+        QUrl url;
+        QByteArray body;
+        QString contentType;
+        bool valid = false;
+    };
+    // The HTTP request that sets a title / priority (not Nextcloud, which rewrites the VTODO).
+    [[nodiscard]] static FieldUpdateRequest buildFieldUpdateRequest(const TodoListEntry& listEntry, const QString& issueKey,
+                                                                    const QString& kind, const QString& value);
+    // Replaces (or adds) one property line of the VTODO in an iCalendar object; empty if there is no VTODO.
+    [[nodiscard]] static QString replaceVTodoProperty(QString ics, const QString& name, const QString& line);
     void queueComment(const TodoListEntry& listEntry, const QString& issueKey, const QString& markdownComment);
     void flushOutbox(const TodoListEntry& listEntry);
     // Tests replace the network send; a sender confirms with remoteChangeConfirmed().
@@ -122,7 +146,10 @@ public:
         return mapRemoteStatusToLocal(remoteStatus, QString(), QVariantMap());
     }
     Q_INVOKABLE QVariantList defaultPrioritiesForProvider(const QString& provider,
-                                                          const QVariantMap& existingMapping = {}) const;
+                                                          const QVariantMap& existingMapping = {}) const {
+        return priorityDefaults(provider, existingMapping);
+    }
+    static QVariantList priorityDefaults(const QString& provider, const QVariantMap& existingMapping);
     Q_INVOKABLE void fetchRemotePriorities(const QString& provider,
                                            const QString& serverUrl,
                                            const QString& username,
@@ -190,6 +217,7 @@ private:
     static QString gitHubApiBaseUrl(const QString& rawBaseUrl);
     void applyAuthHeader(QNetworkRequest& req, const TodoListEntry& entry, bool forceBearerAuth = false);
     void setSyncing(bool value);
+    void updateIssueFieldRemote(const TodoListEntry& listEntry, const QString& issueKey, const QString& kind, const QString& value);
 
     void fetchJiraIssues(const TodoListEntry& entry, int endpointStage = 0, bool forceBearerAuth = false);
     void fetchYouTrackIssues(const TodoListEntry& entry);

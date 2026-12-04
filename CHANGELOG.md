@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Related tasks for Redmine (parent and relations; the sync asks for `include=relations` unless the list query has its own `include=`), GitLab merge requests and GitHub pull requests (the issues they close with "Closes #12", "fixes group/proj#3" and similar). The other side of a link is shown too: an issue lists the merge request that closes it, a parent its sub-tasks, a blocked task what blocks it.
 - "Reset to defaults" in a list's status mapping: the tracker's statuses are loaded again without the custom mapping, or, when they cannot be loaded, the listed statuses are mapped by name.
 - The tracker's issue type (Jira and YouTrack type, Redmine tracker, GitHub issue / pull request, GitLab issue type / merge request) is shown next to a task in the list and in the TUI preview, and can be filtered: a type selector next to the due filters, or `type:bug` in the search.
+- Editing a tracker task's title or priority is sent to the tracker. The title goes to Jira, YouTrack, GitHub, GitLab, Redmine, Todoist and Nextcloud (only when the tracker title changes, not for a tag or due-date edit); the priority goes where the list's priority mapping names a remote priority for it (Jira, YouTrack, Todoist and Nextcloud; not GitHub / GitLab labels or Redmine). Like other changes they wait in the queue until the tracker confirms them, and a queued priority is kept by syncs.
 
 ### Fixed
 - The status mapping of a Redmine list listed the internal `_statuses_fetched` entry as a status.

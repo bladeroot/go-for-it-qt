@@ -3806,6 +3806,89 @@ private slots:
         QCOMPARE(proxy->data(proxy->index(0, 0), TaskStoreModel::IssueTypeRole).isValid(), true);
     }
 
+    // Editing a tracker task's title or priority queues the change for its tracker, where the tracker can take
+    // it; editing only a tag does not, and local lists never queue anything.
+    void testTitleAndPriorityEditsAreQueued() {
+        const QString dbPath = m_testSandbox.filePath(QStringLiteral("field_edits.db"));
+        QFile::remove(dbPath);
+        AppController ctrl(QString(), dbPath);
+        DatabaseManager& db = DatabaseManager::instance();
+        const auto addList = [&](const QString& provider) {
+            QVariantMap cfg = ctrl.listManager()->getListConfig(QString());
+            cfg[QStringLiteral("name")] = provider;
+            cfg[QStringLiteral("provider")] = provider;
+            if (provider != QLatin1String("SQLite")) {
+                cfg[QStringLiteral("serverUrl")] = QStringLiteral("https://%1.example.invalid").arg(provider.toLower());
+                cfg[QStringLiteral("apiToken")] = QStringLiteral("token");
+            }
+            const QString id = ctrl.listManager()->saveListConfig(cfg);
+            [&] { QVERIFY(!id.isEmpty()); }();
+            return id;
+        };
+        const auto rowOf = [&](const QString& key) {
+            for (int r = 0; r < ctrl.todoProxyModel()->rowCount(); ++r) {
+                if (ctrl.todoProxyModel()->data(ctrl.todoProxyModel()->index(r, 0), TaskStoreModel::RemoteKeyRole).toString() == key) return r;
+            }
+            return -1;
+        };
+        const auto queued = [&](const QString& listId) {
+            QStringList out;
+            for (const OutboxEntry& e : db.outbox().loadOutbox(listId)) out << e.kind + QLatin1Char('=') + e.payload;
+            return out;
+        };
+
+        const QString jira = addList(QStringLiteral("Jira"));
+        TxtTask t = TxtTask::fromSimpleTxt(QStringLiteral("HQD-1 Fix billing +hqd @todo"), false, false);
+        t.setRemoteKey(QStringLiteral("HQD-1"));
+        QVERIFY(db.insertTask(jira, t, 0) > 0);
+        ctrl.selectListById(jira);
+        QVERIFY(rowOf(QStringLiteral("HQD-1")) >= 0);
+        QVERIFY(ctrl.updateTaskText(AppController::TodoView, rowOf(QStringLiteral("HQD-1")), QStringLiteral("HQD-1 Fix billing +hqd +urgent @todo")));
+        QCOMPARE(queued(jira), QStringList());  // a tag only
+        QVERIFY(ctrl.updateTaskText(AppController::TodoView, rowOf(QStringLiteral("HQD-1")), QStringLiteral("HQD-1 Fix billing rounding +hqd @todo")));
+        QCOMPARE(queued(jira), (QStringList{QStringLiteral("title=Fix billing rounding")}));
+        QVERIFY(ctrl.changeTaskPriority(AppController::TodoView, rowOf(QStringLiteral("HQD-1")), QStringLiteral("B")));
+        QCOMPARE(queued(jira), (QStringList{QStringLiteral("title=Fix billing rounding"), QStringLiteral("priority=B")}));
+        const qint64 taskId = ctrl.getTaskIdAt(AppController::TodoView, rowOf(QStringLiteral("HQD-1")));
+        QVERIFY(ctrl.changeTaskPriorityById(taskId, QStringLiteral("A")));
+        QCOMPARE(queued(jira), (QStringList{QStringLiteral("title=Fix billing rounding"), QStringLiteral("priority=A")}));  // replaces
+        // A sync before the tracker confirms keeps the queued priority instead of the tracker's old one.
+        RemoteIssueItem item;
+        item.key = QStringLiteral("HQD-1");
+        item.description = QStringLiteral("HQD-1 Fix billing +hqd @todo");
+        item.remoteStatus = QStringLiteral("To Do");
+        item.remotePriority = QStringLiteral("Low");
+        item.priority = 3;
+        const TodoListEntry jiraEntry = ctrl.listManager()->entry(ctrl.listManager()->indexOfId(jira));
+        ctrl.issueTracker()->processSyncedItems(jiraEntry, {item}, QStringLiteral("Jira"), false, false, false);
+        quint8 synced = TxtTask::NoPriority;
+        for (const TxtTask& task : db.loadTasks(jira, false)) if (task.remoteKey() == QLatin1String("HQD-1")) synced = task.priority();
+        QCOMPARE(synced, static_cast<quint8>(0));
+        bool listed = false;
+        for (const QVariant& v : ctrl.pendingRemoteChanges()) {
+            if (v.toMap().value("text").toString() == QCoreApplication::translate("gofi::AppController", "Title → %1").arg(QStringLiteral("Fix billing rounding"))) listed = true;
+        }
+        QVERIFY(listed);
+
+        const QString github = addList(QStringLiteral("GitHub"));
+        TxtTask g = TxtTask::fromSimpleTxt(QStringLiteral("GH#4 Crash on start +r @open"), false, false);
+        g.setRemoteKey(QStringLiteral("GH#o/r#4"));
+        QVERIFY(db.insertTask(github, g, 0) > 0);
+        ctrl.selectListById(github);
+        QVERIFY(ctrl.changeTaskPriority(AppController::TodoView, rowOf(QStringLiteral("GH#o/r#4")), QStringLiteral("A")));
+        QCOMPARE(queued(github), QStringList());  // GitHub priorities are labels
+        QVERIFY(ctrl.updateTaskText(AppController::TodoView, rowOf(QStringLiteral("GH#o/r#4")), QStringLiteral("GH#4 Crash on start-up +r @open")));
+        QCOMPARE(queued(github), (QStringList{QStringLiteral("title=Crash on start-up")}));
+
+        const QString local = addList(QStringLiteral("SQLite"));
+        TxtTask l = TxtTask::fromSimpleTxt(QStringLiteral("LOC-1 Local"), false, false);
+        l.setRemoteKey(QStringLiteral("LOC-1"));
+        QVERIFY(db.insertTask(local, l, 0) > 0);
+        ctrl.selectListById(local);
+        QVERIFY(ctrl.updateTaskText(AppController::TodoView, rowOf(QStringLiteral("LOC-1")), QStringLiteral("LOC-1 Local renamed")));
+        QCOMPARE(queued(local), QStringList());
+    }
+
     // Changes and worklogs that have not reached their tracker are listed (all lists, oldest first) and
     // counted; an entry can be dropped, and a confirmed change leaves the list.
     void testPendingRemoteChangesAreListedAndCanBeDropped() {
