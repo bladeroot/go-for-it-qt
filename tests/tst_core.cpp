@@ -3778,6 +3778,7 @@ private slots:
         add(QStringLiteral("T-2"), QStringLiteral("Story"));
         add(QStringLiteral("T-3"), QStringLiteral("bug"));
         add(QStringLiteral("T-4"), QString());
+        add(QStringLiteral("T-5"), QStringLiteral("STORY"));  // a later spelling that is not all lower case
         ctrl.selectListById(listId);
         auto* proxy = ctrl.todoProxyModel();
         while (true) {  // drop the list's sample tasks
@@ -3788,7 +3789,7 @@ private slots:
             if (r == proxy->rowCount()) break;
             QVERIFY(ctrl.removeTask(AppController::TodoView, r));
         }
-        QCOMPARE(proxy->rowCount(), 4);
+        QCOMPARE(proxy->rowCount(), 5);
         QCOMPARE(ctrl.availableIssueTypes(), (QStringList{QStringLiteral("Bug"), QStringLiteral("Story")}));
         const auto keys = [&]() {
             QStringList k;
@@ -3800,9 +3801,9 @@ private slots:
         QCOMPARE(keys(), (QStringList{QStringLiteral("T-1"), QStringLiteral("T-3")}));
         proxy->setIssueTypeFilter(QString());
         proxy->setFilterQuery(QStringLiteral("type:sto"));
-        QCOMPARE(keys(), (QStringList{QStringLiteral("T-2")}));
+        QCOMPARE(keys(), (QStringList{QStringLiteral("T-2"), QStringLiteral("T-5")}));
         proxy->setFilterQuery(QString());
-        QCOMPARE(proxy->rowCount(), 4);
+        QCOMPARE(proxy->rowCount(), 5);
         QCOMPARE(proxy->data(proxy->index(0, 0), TaskStoreModel::IssueTypeRole).isValid(), true);
     }
 
