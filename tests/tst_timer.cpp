@@ -507,7 +507,8 @@ private slots:
             )));
 
             bool errReceived = false;
-            QObject::connect(&ctrl, &AppController::databaseError, [&errReceived](const QString&) {
+            QObject errReceivedScope;  // ends the connection before errReceived goes out of scope
+            QObject::connect(&ctrl, &AppController::databaseError, &errReceivedScope, [&errReceived](const QString&) {
                 errReceived = true;
             });
 

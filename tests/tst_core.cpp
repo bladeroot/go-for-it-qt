@@ -626,7 +626,8 @@ private slots:
             )));
 
             bool statusChangedNotifReceived = false;
-            QObject::connect(&ctrl, &AppController::notificationRequested, [&statusChangedNotifReceived](const QString& title, const QString&) {
+            QObject statusChangedNotifReceivedScope;  // ends the connection before statusChangedNotifReceived goes out of scope
+            QObject::connect(&ctrl, &AppController::notificationRequested, &statusChangedNotifReceivedScope, [&statusChangedNotifReceived](const QString& title, const QString&) {
                 if (title == QObject::tr("Task status changed")) {
                     statusChangedNotifReceived = true;
                 }
@@ -801,7 +802,8 @@ private slots:
             )));
 
             bool dbErr = false;
-            QObject::connect(&ctrl, &AppController::databaseError, [&dbErr](const QString&) {
+            QObject dbErrScope;  // ends the connection before dbErr goes out of scope
+            QObject::connect(&ctrl, &AppController::databaseError, &dbErrScope, [&dbErr](const QString&) {
                 dbErr = true;
             });
             ctrl.selectListById(emptyListId);
@@ -999,7 +1001,8 @@ private slots:
                 ));
 
                 bool errorEmitted = false;
-                QObject::connect(&ctrl, &AppController::databaseError, [&errorEmitted](const QString&) {
+                QObject errorEmittedScope;  // ends the connection before errorEmitted goes out of scope
+                QObject::connect(&ctrl, &AppController::databaseError, &errorEmittedScope, [&errorEmitted](const QString&) {
                     errorEmitted = true;
                 });
 
