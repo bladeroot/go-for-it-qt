@@ -79,7 +79,7 @@ ListPickerKeyResult TuiListManagerView::handlePickerKey(const QByteArray& seq, Q
         QStringList trackerIds;
         for (int i = 0; i < nLists; ++i) {
             const auto entry = m_app->listManager()->entry(i);
-            if (entry.provider != QStringLiteral("SQLite")) {
+            if (!isLocalProvider(entry.provider)) {
                 trackerIds.append(entry.id);
             }
         }

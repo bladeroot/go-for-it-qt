@@ -140,6 +140,7 @@ bool DatabaseSchema::createSchema(QSqlDatabase database) {
         {8, &DatabaseSchema::renameTrackerColumns},
         {9, &DatabaseSchema::addRemoteStatusColumns},
         {10, &DatabaseSchema::addIssueTypeColumn},
+        {11, &DatabaseSchema::normalizeLocalProviders},
     };
     static_assert(steps[std::size(steps) - 1].targetVersion == CurrentSchemaVersion,
                   "the last migration step must reach CurrentSchemaVersion");
@@ -476,5 +477,13 @@ bool DatabaseSchema::addIssueTypeColumn(QSqlDatabase database) {
     q.finish();
     return columns.contains(QLatin1String("issue_type"))
         || q.exec(QStringLiteral("ALTER TABLE tasks ADD COLUMN issue_type TEXT NOT NULL DEFAULT '';"));
+}
+
+// Lists of the old Todo.txt backend have long been stored in the database like any SQLite list;
+// only their provider name was left over. From now on "SQLite" is the one local provider.
+bool DatabaseSchema::normalizeLocalProviders(QSqlDatabase database) {
+    QSqlQuery q(database);
+    return q.exec(QStringLiteral(
+        "UPDATE lists SET provider = 'SQLite' WHERE provider IS NULL OR provider IN ('', 'Todo.txt');"));
 }
 } // namespace gofi

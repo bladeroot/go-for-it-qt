@@ -32,6 +32,12 @@ struct TodoListEntry {
     QVariantMap priorityMapping; // remotePriorityName -> "A" | "B" | "C" | "D" | "E" | "none"
 };
 
+// A list kept only in the local database (provider "SQLite"); every other provider is a tracker.
+// Schema version 11 turned the legacy "Todo.txt" and empty providers into "SQLite".
+[[nodiscard]] inline bool isLocalProvider(const QString& provider) {
+    return provider.isEmpty() || provider == QLatin1String("SQLite");
+}
+
 class ListRepository {
 public:
     explicit ListRepository(DatabaseManager* db = nullptr);

@@ -55,9 +55,7 @@ QVector<TodoListEntry> ListRepository::loadLists() const {
         e.serverUser = q.value(8).toString();
         e.remoteQuery = q.value(9).toString();
         // Local lists have no token; tracker tokens are read below, all at once.
-        const bool localList = e.provider.isEmpty() || e.provider == QStringLiteral("SQLite")
-            || e.provider == QStringLiteral("Todo.txt");
-        if (!localList) {
+        if (!isLocalProvider(e.provider)) {
             remoteIds.append(e.id);
         }
         legacyTokens.insert(e.id, q.value(10).toString());

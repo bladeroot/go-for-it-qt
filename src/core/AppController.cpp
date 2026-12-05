@@ -327,16 +327,14 @@ bool AppController::isCurrentListRemote() const {
         for (int i = 0; i < m_listManager.rowCount(); ++i) {
             const TodoListEntry e = m_listManager.entry(i);
             if (m_activeFilterListIds.isEmpty() || m_activeFilterListIds.contains(e.id)) {
-                if (e.provider != QStringLiteral("SQLite") && e.provider != QStringLiteral("Todo.txt")) {
+                if (!isLocalProvider(e.provider)) {
                     return true;
                 }
             }
         }
         return false;
     }
-    return m_currentListProvider != QStringLiteral("SQLite")
-        && m_currentListProvider != QStringLiteral("Todo.txt")
-        && !m_currentListProvider.isEmpty();
+    return !isLocalProvider(m_currentListProvider);
 }
 
 QString AppController::currentFilterTitle() const {
@@ -373,7 +371,7 @@ void AppController::selectListById(const QString& listId) {
     m_settings.setLastLoadedListId(entry.id);
 
     m_timer.setListTimerOverrides(entry.customSchedule, entry.reminderTime, !sameList);
-    const bool isLocalList = (entry.provider == QStringLiteral("SQLite") || entry.provider == QStringLiteral("Todo.txt"));
+    const bool isLocalList = isLocalProvider(entry.provider);
     m_taskManager.setActiveList(
         entry.id,
         isLocalList,
@@ -397,7 +395,7 @@ void AppController::selectListById(const QString& listId) {
         }
         setShowingOverview(false);
         emit currentListChanged();
-        if (entry.provider != QStringLiteral("SQLite") && entry.provider != QStringLiteral("Todo.txt")) {
+        if (!isLocalProvider(entry.provider)) {
             m_issueTracker.syncListIssues(entry);
         }
         return;
@@ -407,7 +405,7 @@ void AppController::selectListById(const QString& listId) {
     setShowingOverview(false);
     emit currentListChanged();
 
-    if (entry.provider != QStringLiteral("SQLite") && entry.provider != QStringLiteral("Todo.txt")) {
+    if (!isLocalProvider(entry.provider)) {
         m_issueTracker.syncListIssues(entry);
     }
 }
@@ -456,7 +454,7 @@ void AppController::showProviderLists(const QString& provider) {
         const int idx = m_listManager.indexOfId(id);
         if (idx >= 0) {
             const TodoListEntry e = m_listManager.entry(idx);
-            if (e.provider != QStringLiteral("SQLite") && e.provider != QStringLiteral("Todo.txt")) {
+            if (!isLocalProvider(e.provider)) {
                 m_issueTracker.syncListIssues(e);
             }
         }
@@ -492,7 +490,7 @@ void AppController::syncCurrentList() {
     const int row = m_listManager.indexOfId(m_currentListId);
     if (row < 0) return;
     const TodoListEntry entry = m_listManager.entry(row);
-    if (entry.provider != QStringLiteral("SQLite") && entry.provider != QStringLiteral("Todo.txt")) {
+    if (!isLocalProvider(entry.provider)) {
         m_issueTracker.syncListIssues(entry);
     } else {
         m_taskManager.refresh();
@@ -506,7 +504,7 @@ void AppController::syncAllRemoteLists() {
         if (m_isMultiListView && !m_activeFilterListIds.isEmpty() && !m_activeFilterListIds.contains(entry.id)) {
             continue;
         }
-        if (entry.provider != QStringLiteral("SQLite") && entry.provider != QStringLiteral("Todo.txt")) {
+        if (!isLocalProvider(entry.provider)) {
             m_issueTracker.syncListIssues(entry);
         }
     }
@@ -568,7 +566,7 @@ bool AppController::toggleTaskDoneSource(bool fromDoneList, int sourceRow) {
     );
     if (!remoteKey.isEmpty() && !effectiveListId.isEmpty()) {
         for (const TodoListEntry& listEntry : m_listManager.entries()) {
-            if (listEntry.id == effectiveListId && listEntry.provider != QStringLiteral("SQLite") && listEntry.syncStatusToRemote) {
+            if (listEntry.id == effectiveListId && !isLocalProvider(listEntry.provider) && listEntry.syncStatusToRemote) {
                 m_issueTracker.queueStatusChange(listEntry, remoteKey, willBeDone, willBeDone ? QStringLiteral("done") : QStringLiteral("todo"));
                 break;
             }
@@ -631,7 +629,7 @@ bool AppController::changeTaskStatusSource(bool fromDoneList, int sourceRow, con
         if (!remoteKey.isEmpty() && !effectiveListId.isEmpty()) {
             for (const TodoListEntry& listEntry : m_listManager.entries()) {
                 // Open <-> closed always; between open statuses only where the tracker can express it.
-                if (listEntry.id == effectiveListId && listEntry.provider != QStringLiteral("SQLite") && listEntry.syncStatusToRemote
+                if (listEntry.id == effectiveListId && !isLocalProvider(listEntry.provider) && listEntry.syncStatusToRemote
                     && (wasClosed != willBeClosed || IssueTrackerService::canSendStatus(listEntry, normNewStatus))) {
                     m_issueTracker.queueStatusChange(listEntry, remoteKey, willBeClosed, normNewStatus);
                     break;
@@ -673,7 +671,7 @@ void AppController::queueTrackerEdits(const TxtTask& before, const TxtTask& afte
     const int listIdx = m_listManager.indexOfId(after.listId().isEmpty() ? m_currentListId : after.listId());
     if (listIdx < 0) return;
     const TodoListEntry listEntry = m_listManager.entry(listIdx);
-    if (listEntry.provider == QStringLiteral("SQLite") || listEntry.provider == QStringLiteral("Todo.txt")) return;
+    if (isLocalProvider(listEntry.provider)) return;
     // Only a changed tracker title counts: editing a tag or the due date of the task leaves it alone.
     const QString oldTitle = IssueTrackerService::remoteTitleFromDescription(before.description(), before.remoteKey());
     const QString newTitle = IssueTrackerService::remoteTitleFromDescription(after.description(), after.remoteKey());
@@ -800,7 +798,7 @@ bool AppController::updateTaskDetailsById(qint64 taskId, const QString& details)
                 const int listIdx = m_listManager.indexOfId(targetListId);
                 if (listIdx >= 0 && !task.remoteKey().isEmpty()) {
                     const TodoListEntry listEntry = m_listManager.entry(listIdx);
-                    if (listEntry.provider != QStringLiteral("SQLite") && listEntry.provider != QStringLiteral("Todo.txt")) {
+                    if (!isLocalProvider(listEntry.provider)) {
                         m_issueTracker.queueDescriptionChange(listEntry, task.remoteKey(), details);
                     }
                 }
@@ -833,7 +831,7 @@ bool AppController::addTaskCommentById(qint64 taskId, const QString& commentText
                 }
                 if (listIdx >= 0 && !task.remoteKey().isEmpty()) {
                     const TodoListEntry listEntry = m_listManager.entry(listIdx);
-                    if (listEntry.provider != QStringLiteral("SQLite") && listEntry.provider != QStringLiteral("Todo.txt")) {
+                    if (!isLocalProvider(listEntry.provider)) {
                         m_issueTracker.queueComment(listEntry, task.remoteKey(), commentText);
                     }
                 }
@@ -886,7 +884,7 @@ bool AppController::updateTaskDetails(int view, int proxyRow, const QString& det
     const int listIdx = m_listManager.indexOfId(targetListId);
     if (listIdx >= 0 && !task.remoteKey().isEmpty()) {
         const TodoListEntry listEntry = m_listManager.entry(listIdx);
-        if (listEntry.provider != QStringLiteral("SQLite") && listEntry.provider != QStringLiteral("Todo.txt")) {
+        if (!isLocalProvider(listEntry.provider)) {
             m_issueTracker.queueDescriptionChange(listEntry, task.remoteKey(), details);
         }
     }
@@ -917,7 +915,7 @@ bool AppController::addTaskComment(int view, int proxyRow, const QString& commen
 
     if (listIdx >= 0 && !task.remoteKey().isEmpty()) {
         const TodoListEntry listEntry = m_listManager.entry(listIdx);
-        if (listEntry.provider != QStringLiteral("SQLite") && listEntry.provider != QStringLiteral("Todo.txt")) {
+        if (!isLocalProvider(listEntry.provider)) {
             m_issueTracker.queueComment(listEntry, task.remoteKey(), commentText);
         }
     }
@@ -1128,7 +1126,7 @@ QStringList AppController::remoteListsWithoutToken() const {
     QStringList names;
     for (int i = 0; i < m_listManager.rowCount(); ++i) {
         const TodoListEntry e = m_listManager.entry(i);
-        const bool remote = e.provider != QStringLiteral("SQLite") && e.provider != QStringLiteral("Todo.txt");
+        const bool remote = !isLocalProvider(e.provider);
         if (remote && e.apiToken.trimmed().isEmpty()) {
             names << e.name;
         }
@@ -1279,7 +1277,7 @@ void AppController::onTimerStopped(const QDateTime& startTimeUtc, uint runtimeSe
 
     if (listIdx >= 0 && !remoteKey.isEmpty() && logId >= 0) {
         const TodoListEntry listEntry = m_listManager.entry(listIdx);
-        if (listEntry.provider != QStringLiteral("SQLite") && listEntry.provider != QStringLiteral("Todo.txt")
+        if (!isLocalProvider(listEntry.provider)
             && listEntry.autoWorklog) {
             // Pending until the tracker confirms it, so a failed post is sent again after a later sync.
             DatabaseManager::instance().markActivityWorklogPending(logId);
@@ -1380,7 +1378,7 @@ void AppController::sendPendingRemoteChanges() {
         const int idx = m_listManager.indexOfId(listId);
         if (idx < 0) continue;
         const TodoListEntry entry = m_listManager.entry(idx);
-        if (entry.provider != QStringLiteral("SQLite") && entry.provider != QStringLiteral("Todo.txt")) {
+        if (!isLocalProvider(entry.provider)) {
             m_issueTracker.syncListIssues(entry);
         }
     }
@@ -1390,7 +1388,7 @@ void AppController::retryPendingWorklogs(const QString& listId) {
     const int idx = m_listManager.indexOfId(listId);
     if (idx < 0) return;
     const TodoListEntry entry = m_listManager.entry(idx);
-    if (entry.provider == QStringLiteral("SQLite") || entry.provider == QStringLiteral("Todo.txt") || !entry.autoWorklog) {
+    if (isLocalProvider(entry.provider) || !entry.autoWorklog) {
         return;
     }
     // Recent sessions only, each once per run: a tracker that keeps rejecting a worklog (deleted issue,

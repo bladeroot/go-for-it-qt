@@ -268,6 +268,42 @@ private slots:
     // Version 8 renames the columns named after Jira (from when it was the only tracker). A version-7
     // database keeps its data under the new names, its old unique index is replaced, and the
     // pre-migration index repair still works on the old column names.
+    void testSchemaVersion11TurnsTodoTxtListsIntoSqliteLists() {
+        const QString testDb = m_testSandbox.filePath(QStringLiteral("schema_v10.db"));
+        QFile::remove(testDb);
+        const QString conn = QStringLiteral("schema_v10_conn");
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), conn);
+            db.setDatabaseName(testDb);
+            QVERIFY(db.open());
+            QVERIFY(DatabaseSchema::createSchema(db));  // current schema, stamped back to version 10
+            QSqlQuery q(db);
+            for (const char* sql : {
+                     "INSERT INTO lists (id, name, provider) VALUES ('old', 'Old file list', 'Todo.txt')",
+                     "INSERT INTO lists (id, name, provider) VALUES ('blank', 'No provider', '')",
+                     "INSERT INTO lists (id, name, provider) VALUES ('local', 'Local', 'SQLite')",
+                     "INSERT INTO lists (id, name, provider) VALUES ('work', 'Work', 'Jira')",
+                     "INSERT INTO tasks (list_id, description) VALUES ('old', 'Kept task')"}) {
+                QVERIFY2(q.exec(QString::fromLatin1(sql)), qPrintable(QString::fromLatin1(sql) + QLatin1Char(' ') + q.lastError().text()));
+            }
+            QVERIFY(DatabaseSchema::setUserVersion(db, 10));
+
+            QVERIFY(DatabaseSchema::createSchema(db));
+            QCOMPARE(DatabaseSchema::userVersion(db), DatabaseSchema::CurrentSchemaVersion);
+            QVERIFY2(q.exec(QStringLiteral("SELECT id, provider FROM lists ORDER BY id")), qPrintable(q.lastError().text()));
+            QStringList providers;
+            while (q.next()) providers << q.value(0).toString() + QLatin1Char('=') + q.value(1).toString();
+            QCOMPARE(providers, (QStringList{QStringLiteral("blank=SQLite"), QStringLiteral("local=SQLite"),
+                                             QStringLiteral("old=SQLite"), QStringLiteral("work=Jira")}));
+            QVERIFY2(q.exec(QStringLiteral("SELECT description FROM tasks WHERE list_id = 'old'")) && q.next(),
+                     qPrintable(q.lastError().text()));
+            QCOMPARE(q.value(0).toString(), QStringLiteral("Kept task"));
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(conn);
+        QFile::remove(testDb);
+    }
+
     void testSchemaVersion8RenamesJiraColumnsKeepingData() {
         const QString testDb = m_testSandbox.filePath(QStringLiteral("schema_v7.db"));
         QFile::remove(testDb);

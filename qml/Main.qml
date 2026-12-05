@@ -90,7 +90,7 @@ ApplicationWindow {
         let trackerIds = []
         for (let i = 0; i < app.listManager.count; ++i) {
             const entry = app.listManager.entryAt(i)
-            if (entry.provider !== "SQLite" && entry.provider !== "Todo.txt") {
+            if (entry.provider !== "SQLite") {
                 trackerIds.push(entry.id)
             }
         }

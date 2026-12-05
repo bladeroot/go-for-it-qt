@@ -1,5 +1,6 @@
 #include "TaskFilterProxyModel.h"
 #include "TaskStoreModel.h"
+#include "core/ListRepository.h"
 
 #include <QRegularExpression>
 
@@ -97,8 +98,7 @@ bool TaskFilterProxyModel::lessThan(const QModelIndex& left, const QModelIndex& 
     int c = 0;
     if (m_sortKey == QLatin1String("tracker")) {
         const auto isLocal = [](const TxtTask& t) {  // local lists after the trackers
-            return t.listProvider() == QLatin1String("SQLite") || t.listProvider() == QLatin1String("Todo.txt")
-                || t.listProvider().isEmpty();
+            return isLocalProvider(t.listProvider());
         };
         c = threeWay(isLocal(a), isLocal(b));
         if (c == 0) c = a.listProvider().toLower().localeAwareCompare(b.listProvider().toLower());

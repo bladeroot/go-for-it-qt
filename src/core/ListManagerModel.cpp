@@ -19,8 +19,7 @@ void ListManagerModel::reloadCredentials() {
         return;
     }
     const auto isRemote = [](const TodoListEntry& e) {
-        return !e.id.isEmpty() && !e.provider.isEmpty() && e.provider != QStringLiteral("SQLite")
-            && e.provider != QStringLiteral("Todo.txt");
+        return !e.id.isEmpty() && !isLocalProvider(e.provider);
     };
     QStringList remoteIds;
     for (const TodoListEntry& e : std::as_const(m_entries)) {
