@@ -210,80 +210,41 @@ target_link_libraries(go-for-it-tui PRIVATE
 file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/data DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
 
 if(BUILD_TESTING)
-    add_executable(tst_core
+    # Shared sandbox, local HTTP server and pty helpers, compiled once for every test binary.
+    add_library(gofi_test_support STATIC
         tests/TestSupport.h
         tests/TestSupport.cpp
-        tests/tst_core.cpp
     )
-    target_link_libraries(tst_core PRIVATE
+    target_link_libraries(gofi_test_support PUBLIC
         gofi_core
         Qt6::Test
-    )
-    target_compile_definitions(tst_core PRIVATE GOFI_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
-    add_test(NAME tst_core COMMAND tst_core)
-    set_tests_properties(tst_core PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     )
 
-    add_executable(tst_credentials
-        tests/TestSupport.h
-        tests/TestSupport.cpp
-        tests/tst_credentials.cpp
-    )
-    target_link_libraries(tst_credentials PRIVATE
-        gofi_core
-        Qt6::Test
-    )
-    add_test(NAME tst_credentials COMMAND tst_credentials)
-    set_tests_properties(tst_credentials PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-    )
+    # One Qt Test class per binary (tests/tst_<name>.cpp), run by CTest with the offscreen platform.
+    function(gofi_add_test name)
+        add_executable(tst_${name} tests/tst_${name}.cpp)
+        target_link_libraries(tst_${name} PRIVATE gofi_test_support)
+        add_test(NAME tst_${name} COMMAND tst_${name})
+        set_tests_properties(tst_${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    endfunction()
 
-    add_executable(tst_tui
-        tests/TestSupport.h
-        tests/TestSupport.cpp
-        tests/tst_tui.cpp
-    )
-    target_link_libraries(tst_tui PRIVATE
-        gofi_core
-        Qt6::Test
-    )
-    # testTuiBinarySurvivesPdfExport drives the real go-for-it-tui binary (QGuiApplication with offscreen platform) in a PTY.
+    gofi_add_test(core)        # tasks, lists, filters, views, sorting
+    gofi_add_test(storage)     # schema, migrations, backup, import
+    gofi_add_test(timer)       # task timer, Pomodoro schedule
+    gofi_add_test(reports)     # analytics, billing exports, heatmap
+    gofi_add_test(system)      # hooks, notifications, sound, translations, packaging
+    gofi_add_test(remote)      # tracker features in AppController
+    gofi_add_test(tracker_parsers)
+    gofi_add_test(tracker_sync)
+    gofi_add_test(tracker_writes)
+    gofi_add_test(credentials)
+    gofi_add_test(qml)
+    gofi_add_test(tui)
+    target_compile_definitions(tst_system PRIVATE GOFI_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    # The tui tests also drive the real binaries (go-for-it-tui in a pty, go-for-it-qt offscreen).
     add_dependencies(tst_tui go-for-it-tui go-for-it-qt)
     target_compile_definitions(tst_tui PRIVATE GOFI_TUI_BINARY="$<TARGET_FILE:go-for-it-tui>"
                                                GOFI_QT_BINARY="$<TARGET_FILE:go-for-it-qt>")
-    add_test(NAME tst_tui COMMAND tst_tui)
-    set_tests_properties(tst_tui PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-    )
-
-    add_executable(tst_qml
-        tests/TestSupport.h
-        tests/TestSupport.cpp
-        tests/tst_qml.cpp
-    )
-    target_link_libraries(tst_qml PRIVATE
-        gofi_core
-        Qt6::Test
-    )
-    add_test(NAME tst_qml COMMAND tst_qml)
-    set_tests_properties(tst_qml PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-    )
-
-    add_executable(tst_trackers
-        tests/TestSupport.h
-        tests/TestSupport.cpp
-        tests/tst_trackers.cpp
-    )
-    target_link_libraries(tst_trackers PRIVATE
-        gofi_core
-        Qt6::Test
-    )
-    add_test(NAME tst_trackers COMMAND tst_trackers)
-    set_tests_properties(tst_trackers PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-    )
 endif()
 
 # ==============================================================================

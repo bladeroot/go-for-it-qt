@@ -24,7 +24,7 @@ Use four-space indentation, same-line braces, `PascalCase` classes, and `camelCa
 
 ## Testing Guidelines
 
-Tests use Qt Test through CTest. Add focused private slots to the appropriate suite (`tests/tst_core.cpp`, `tests/tst_trackers.cpp`, `tests/tst_tui.cpp`, `tests/tst_qml.cpp`, `tests/tst_credentials.cpp`), named `testBehaviorOrFeature`. Exercise persistence, rollback, model state, parsing, and signal side effects with deterministic data. Run one slot as `$build_dir/tst_core testBehaviorOrFeature` (or the respective suite binary), then always run the full suite.
+Tests use Qt Test through CTest. Add focused private slots to the appropriate suite (`tests/tst_core.cpp`, `tst_storage`, `tst_timer`, `tst_reports`, `tst_system`, `tst_remote`, `tst_tracker_parsers`, `tst_tracker_sync`, `tst_tracker_writes`, `tst_credentials`, `tst_qml`, `tst_tui`; each file starts with a line saying what it covers), named `testBehaviorOrFeature`. A new suite is one `gofi_add_test(<name>)` line in `CMakeLists.txt`; a class that calls private `IssueTrackerService` members must be added to its friend list. Exercise persistence, rollback, model state, parsing, and signal side effects with deterministic data. Run one slot as `$build_dir/tst_core testBehaviorOrFeature` (or the respective suite binary), then always run the full suite.
 
 ## Review & Known-Bug Workflow
 

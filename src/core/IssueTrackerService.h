@@ -16,7 +16,11 @@
 #include <unordered_map>
 
 class TestCore;
-class TestTrackers;
+class TestRemote;
+class TestTimer;
+class TestTrackerParsers;
+class TestTrackerSync;
+class TestTrackerWrites;
 
 namespace gofi {
 
@@ -329,7 +333,11 @@ private:
     friend class TodoistProvider;
     friend class YouTrackProvider;
     friend class ::TestCore;
-    friend class ::TestTrackers;
+    friend class ::TestRemote;
+    friend class ::TestTimer;
+    friend class ::TestTrackerParsers;
+    friend class ::TestTrackerSync;
+    friend class ::TestTrackerWrites;
 };
 
 } // namespace gofi
