@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Lists still marked with the old "Todo.txt" provider (their tasks have long been kept in the database) become ordinary local lists (schema version 11). Nothing changes for their tasks.
 
+### Fixed
+- A rare crash on exit or when reloading translations: Qt translates some network error messages on its own threads, and the translator's dictionaries could be freed or rebuilt while such a thread was reading them.
+
 ---
 
 ## [2.0.11] - 2026-12-04

@@ -12,6 +12,7 @@ class JsonTranslator : public QTranslator {
     Q_OBJECT
 public:
     explicit JsonTranslator(QObject* parent = nullptr);
+    ~JsonTranslator() override;
 
     void setLanguageCode(const QString& code);
     [[nodiscard]] QString languageCode() const { return m_langCode; }

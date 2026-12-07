@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QLocale>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QStandardPaths>
 #include <algorithm>
 
@@ -23,7 +24,21 @@ JsonTranslator::JsonTranslator(QObject* parent)
     reloadTranslations();
 }
 
+// QCoreApplication::translate may run on other threads (Qt's host lookup translates its errors).
+// ~QTranslator would remove the translator only after m_dicts is gone, so remove it here first:
+// removeTranslator() waits until no thread is inside translate().
+JsonTranslator::~JsonTranslator() {
+    if (QCoreApplication::instance()) {
+        QCoreApplication::removeTranslator(this);
+    }
+}
+
 void JsonTranslator::reloadTranslations() {
+    // Not while installed: another thread could be reading m_dicts. Put back afterwards.
+    const bool wasInstalled = QCoreApplication::instance() && QCoreApplication::removeTranslator(this);
+    const auto reinstall = qScopeGuard([this, wasInstalled] {
+        if (wasInstalled) QCoreApplication::installTranslator(this);
+    });
     initTranslationsResource();
     m_dicts.clear();
     m_availableLanguages.clear();

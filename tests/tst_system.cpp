@@ -8,6 +8,7 @@
 #include <QSet>
 #include "core/DesktopIntegration.h"
 #include "core/IssueTrackerService.h"
+#include "core/JsonTranslator.h"
 #include "core/NotificationService.h"
 #include "core/Schedule.h"
 #include "core/ShortcutManager.h"
@@ -687,6 +688,62 @@ private slots:
         QCOMPARE(title(21), expected(21, "ДЕНЬ"));
         QCOMPARE(title(22), expected(22, "ДНІ"));
         QCOMPARE(title(25), expected(25, "ДНІВ"));
+    }
+
+    // QCoreApplication::translate is also called from Qt's own threads (QHostInfo's lookup thread
+    // translates "Host not found"). ~QTranslator removes the translator from the application only
+    // after JsonTranslator's dictionaries were destroyed, and reloadTranslations() rebuilt them
+    // while installed: in both windows such a thread read freed or half-built hashes and crashed
+    // tst_remote now and then when an AppController went away during a lookup.
+    void testTranslatorIsSafeWhileAnotherThreadTranslates() {
+        const QString dir = m_testSandbox.filePath(QStringLiteral("race_translations"));
+        QVERIFY(QDir().mkpath(dir));
+        QJsonObject dict;
+        for (int i = 0; i < 2000; ++i) {  // big enough that clear() and rebuild take a while
+            dict.insert(QStringLiteral("race key %1").arg(i), QStringLiteral("переклад %1").arg(i));
+        }
+        QFile file(dir + QStringLiteral("/uk.json"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QJsonDocument(dict).toJson(QJsonDocument::Compact));
+        file.close();
+        qputenv("GOFI_TRANSLATIONS_DIR", QFile::encodeName(dir));
+        const auto restoreEnv = qScopeGuard([] { qunsetenv("GOFI_TRANSLATIONS_DIR"); });
+
+        std::atomic<bool> stop{false};
+        std::atomic<int> lookups{0};
+        std::atomic<int> wrong{0};
+        std::thread reader([&] {
+            int i = 0;
+            while (!stop.load()) {
+                const QString key = QStringLiteral("race key %1").arg(i++ % 2000);
+                const QString value = QCoreApplication::translate("Race", key.toUtf8().constData());
+                if (value != key && !value.startsWith(QStringLiteral("переклад "))) {
+                    ++wrong;
+                }
+                ++lookups;
+            }
+        });
+        const auto joinReader = qScopeGuard([&] { stop = true; reader.join(); });
+
+        const auto waitForLookups = [&lookups](int count) {
+            const int target = lookups.load() + count;
+            QElapsedTimer t;
+            t.start();
+            while (lookups.load() < target && t.elapsed() < 2000) std::this_thread::yield();
+        };
+        for (int round = 0; round < 40; ++round) {
+            auto* translator = new JsonTranslator;
+            translator->setLanguageCode(QStringLiteral("uk"));
+            QVERIFY(QCoreApplication::installTranslator(translator));
+            waitForLookups(50);
+            for (int reload = 0; reload < 5; ++reload) {
+                translator->reloadTranslations();
+                waitForLookups(20);
+            }
+            delete translator;
+        }
+        QVERIFY(lookups.load() > 0);
+        QCOMPARE(wrong.load(), 0);
     }
 
     // Arch consumers use .SRCINFO rather than evaluating PKGBUILD. Keep the checked-in metadata

@@ -8,6 +8,8 @@ go-for-it-qt (2.0.12-1) unstable; urgency=medium
     status, priority, due date, title or issue type (GUI selector, TUI
     :sort <field> [desc]).
   * Lists of the old Todo.txt provider become local lists.
+  * Fixed a rare crash on exit or when reloading translations while Qt
+    translated a network error on another thread.
   * Database schema version 11; earlier versions cannot use the
     upgraded database.
 
