@@ -24,6 +24,11 @@
     </ul>
   </description>
   <releases>
+    <release version="2.0.12" date="2026-12-05">
+      <description>
+        <p>Release 2.0.12: one GUI and one TUI per database (starting the GUI again shows the running window, also from the tray); sorting the task lists by tracker, issue or merge request number, status, priority, due date, title or type; lists of the old Todo.txt provider become local lists (schema version 11).</p>
+      </description>
+    </release>
     <release version="2.0.11" date="2026-12-04">
       <description>
         <p>Release 2.0.11: status changes between open statuses, title and priority edits are sent to the trackers; a notification when a blocking issue is closed; a view of changes not yet sent; related tasks for Redmine, GitLab merge requests and GitHub pull requests; issue types with a filter; resetting a list's status mapping (schema version 10).</p>

@@ -11,7 +11,7 @@
 #include <memory>
 
 #ifndef GOFI_VERSION
-#define GOFI_VERSION "2.0.11"
+#define GOFI_VERSION "2.0.12"
 #endif
 
 int main(int argc, char* argv[]) {
