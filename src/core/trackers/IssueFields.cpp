@@ -99,7 +99,7 @@ bool IssueTrackerService::canSendPriority(const TodoListEntry& listEntry, const 
 
 void IssueTrackerService::queueFieldChange(const TodoListEntry& listEntry, const QString& issueKey, const QString& kind,
                                            const QString& value) {
-    if (issueKey.trimmed().isEmpty()) return;
+    if (issueKey.trimmed().isEmpty() || !listEntry.syncFieldsToRemote) return;  // per list, see the list settings
     if (kind == QLatin1String(OutboxRepository::TitleKind) && (value.trimmed().isEmpty() || !canSendTitle(listEntry))) return;
     if (kind == QLatin1String(OutboxRepository::PriorityKind) && !canSendPriority(listEntry, value)) return;
     OutboxEntry e;

@@ -6,7 +6,7 @@ namespace gofi {
 
 class DatabaseSchema {
 public:
-    static constexpr int CurrentSchemaVersion = 11;
+    static constexpr int CurrentSchemaVersion = 12;
 
     static bool createSchema(QSqlDatabase database);
     [[nodiscard]] static int userVersion(QSqlDatabase database);
@@ -36,6 +36,8 @@ private:
     // Version 10: tasks.issue_type, the tracker's issue type (Jira / YouTrack type, Redmine tracker, issue / merge request).
     static bool addIssueTypeColumn(QSqlDatabase database);
     static bool normalizeLocalProviders(QSqlDatabase database);
+    // Version 12: lists.sync_fields_to_remote, whether title / priority edits go to the tracker (default on).
+    static bool addSyncFieldsColumn(QSqlDatabase database);
 };
 
 } // namespace gofi

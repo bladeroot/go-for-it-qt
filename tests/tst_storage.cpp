@@ -361,6 +361,35 @@ private slots:
         QDir(dir).removeRecursively();
     }
 
+    // Lists from before version 12 keep sending title / priority edits, as they did.
+    void testSchemaVersion12KeepsSendingTitleAndPriorityForExistingLists() {
+        const QString testDb = m_testSandbox.filePath(QStringLiteral("schema_v11.db"));
+        QFile::remove(testDb);
+        const QString conn = QStringLiteral("schema_v11_conn");
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), conn);
+            db.setDatabaseName(testDb);
+            QVERIFY(db.open());
+            QVERIFY(DatabaseSchema::createSchema(db));
+            QSqlQuery q(db);
+            QVERIFY2(q.exec(QStringLiteral("ALTER TABLE lists DROP COLUMN sync_fields_to_remote")), qPrintable(q.lastError().text()));
+            QVERIFY(q.exec(QStringLiteral("INSERT INTO lists (id, name, provider) VALUES ('work', 'Work', 'Jira')")));
+            QVERIFY(DatabaseSchema::setUserVersion(db, 11));
+
+            QVERIFY(DatabaseSchema::createSchema(db));
+            QCOMPARE(DatabaseSchema::userVersion(db), DatabaseSchema::CurrentSchemaVersion);
+            QVERIFY2(q.exec(QStringLiteral("SELECT sync_fields_to_remote FROM lists WHERE id = 'work'")) && q.next(),
+                     qPrintable(q.lastError().text()));
+            QCOMPARE(q.value(0).toInt(), 1);
+            q.finish();
+            QVERIFY(DatabaseSchema::createSchema(db));  // idempotent
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(conn);
+        QFile::remove(testDb);
+        QFile::remove(DatabaseSchema::schemaBackupPath(testDb, 11));
+    }
+
     void testSchemaVersion11TurnsTodoTxtListsIntoSqliteLists() {
         const QString testDb = m_testSandbox.filePath(QStringLiteral("schema_v10.db"));
         QFile::remove(testDb);

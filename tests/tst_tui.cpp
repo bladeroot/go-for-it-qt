@@ -1037,6 +1037,39 @@ private slots:
     // The TUI list picker (L) checks the lists the task view shows, so Space adds a list to the
     // current one or removes it, and Enter applies that; without changes Enter still opens the
     // highlighted list alone (KB-79).
+    void testTuiListEditorTogglesTitleAndPrioritySending() {
+        const QString dbPath = m_testSandbox.filePath(QStringLiteral("tui_list_fields.db"));
+        QFile::remove(dbPath);
+        AppController ctrl(QString(), dbPath);
+        QVariantMap cfg = ctrl.listManager()->getListConfig(QString());
+        cfg[QStringLiteral("name")] = QStringLiteral("Work");
+        cfg[QStringLiteral("provider")] = QStringLiteral("Jira");
+        cfg[QStringLiteral("serverUrl")] = QStringLiteral("https://jira.example.invalid");
+        cfg[QStringLiteral("apiToken")] = QStringLiteral("token");
+        const QString jira = ctrl.listManager()->saveListConfig(cfg);
+        QVERIFY(!jira.isEmpty());
+
+        TuiListManagerView view(&ctrl);
+        QString status;
+        QString initial;
+        view.openPicker();
+        view.setPickerRow(ctrl.listManager()->indexOfId(jira));
+        QCOMPARE(view.handlePickerKey("e", status), ListPickerKeyResult::EditList);
+        const QString line = QCoreApplication::translate("TuiApp", "9. Send Title & Priority Edits  : %1");
+        const QString on = QCoreApplication::translate("TuiApp", "[ON]");
+        const QString off = QCoreApplication::translate("TuiApp", "[OFF]");
+        QVERIFY(view.renderEdit(20, 200).contains(line.arg(on)));
+        for (int i = 0; i < 8; ++i) view.handleEditKey("j", initial, status);
+        QCOMPARE(view.editRow(), 8);
+        QCOMPARE(view.handleEditKey(" ", initial, status), ListEditKeyResult::Handled);
+        QVERIFY(view.renderEdit(20, 200).contains(line.arg(off)));
+        view.handleEditKey("j", initial, status);
+        view.handleEditKey("j", initial, status);
+        QCOMPARE(view.editRow(), 9);  // the last row is Save
+        QCOMPARE(view.handleEditKey("\r", initial, status), ListEditKeyResult::SavedAndActivated);
+        QCOMPARE(ctrl.listManager()->entry(ctrl.listManager()->indexOfId(jira)).syncFieldsToRemote, false);
+    }
+
     void testTuiListPickerCombinesListsWithCurrentView() {
         const QString dbPath = m_testSandbox.filePath(QStringLiteral("tui_picker_multi.db"));
         QFile::remove(dbPath);

@@ -33,7 +33,7 @@ QVector<TodoListEntry> ListRepository::loadLists() const {
     QSqlQuery q(db());
     q.prepare(QStringLiteral(
         "SELECT id, name, provider, activity_log_path, add_creation_dates, "
-        "reminder_time, custom_schedule, server_url, server_user, remote_query, api_token, auto_worklog, status_mapping, priority_mapping, sync_status_to_remote "
+        "reminder_time, custom_schedule, server_url, server_user, remote_query, api_token, auto_worklog, status_mapping, priority_mapping, sync_status_to_remote, sync_fields_to_remote "
         "FROM lists ORDER BY sort_order ASC, rowid ASC"
     ));
     if (!q.exec()) {
@@ -63,6 +63,7 @@ QVector<TodoListEntry> ListRepository::loadLists() const {
         e.statusMapping = deserializeStatusMapping(q.value(12).toString());
         e.priorityMapping = deserializePriorityMapping(q.value(13).toString());
         e.syncStatusToRemote = q.value(14).toInt() != 0;
+        e.syncFieldsToRemote = q.value(15).toInt() != 0;
         e.directoryPath = currentDbPath;
         result.append(std::move(e));
     }
@@ -82,9 +83,9 @@ bool ListRepository::saveList(const TodoListEntry& entry, int sortOrder) {
     QSqlQuery q(db());
     q.prepare(QStringLiteral(
         "INSERT INTO lists (id, name, provider, sort_order, activity_log_path, "
-        "add_creation_dates, reminder_time, custom_schedule, server_url, server_user, remote_query, api_token, auto_worklog, status_mapping, priority_mapping, sync_status_to_remote) "
+        "add_creation_dates, reminder_time, custom_schedule, server_url, server_user, remote_query, api_token, auto_worklog, status_mapping, priority_mapping, sync_status_to_remote, sync_fields_to_remote) "
         "VALUES (:id, :name, :provider, :sort_order, :activity_log_path, "
-        ":add_creation_dates, :reminder_time, :custom_schedule, :server_url, :server_user, :remote_query, :api_token, :auto_worklog, :status_mapping, :priority_mapping, :sync_status_to_remote) "
+        ":add_creation_dates, :reminder_time, :custom_schedule, :server_url, :server_user, :remote_query, :api_token, :auto_worklog, :status_mapping, :priority_mapping, :sync_status_to_remote, :sync_fields_to_remote) "
         "ON CONFLICT(id) DO UPDATE SET "
         "  name = excluded.name,"
         "  provider = excluded.provider,"
@@ -100,7 +101,8 @@ bool ListRepository::saveList(const TodoListEntry& entry, int sortOrder) {
         "  auto_worklog = excluded.auto_worklog,"
         "  status_mapping = excluded.status_mapping,"
         "  priority_mapping = excluded.priority_mapping,"
-        "  sync_status_to_remote = excluded.sync_status_to_remote"
+        "  sync_status_to_remote = excluded.sync_status_to_remote,"
+        "  sync_fields_to_remote = excluded.sync_fields_to_remote"
     ));
     q.bindValue(QStringLiteral(":id"), nonNullString(entry.id));
     q.bindValue(QStringLiteral(":name"), nonNullString(entry.name));
@@ -118,6 +120,7 @@ bool ListRepository::saveList(const TodoListEntry& entry, int sortOrder) {
     q.bindValue(QStringLiteral(":status_mapping"), nonNullString(serializeStatusMapping(entry.statusMapping)));
     q.bindValue(QStringLiteral(":priority_mapping"), nonNullString(serializePriorityMapping(entry.priorityMapping)));
     q.bindValue(QStringLiteral(":sync_status_to_remote"), entry.syncStatusToRemote ? 1 : 0);
+    q.bindValue(QStringLiteral(":sync_fields_to_remote"), entry.syncFieldsToRemote ? 1 : 0);
     if (!q.exec()) {
         // The list row is unchanged, so its token must stay unchanged too.
         return false;

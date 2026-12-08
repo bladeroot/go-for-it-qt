@@ -214,6 +214,7 @@ bool DatabaseSchema::createSchema(QSqlDatabase database) {
         {9, &DatabaseSchema::addRemoteStatusColumns},
         {10, &DatabaseSchema::addIssueTypeColumn},
         {11, &DatabaseSchema::normalizeLocalProviders},
+        {12, &DatabaseSchema::addSyncFieldsColumn},
     };
     static_assert(steps[std::size(steps) - 1].targetVersion == CurrentSchemaVersion,
                   "the last migration step must reach CurrentSchemaVersion");
@@ -253,6 +254,7 @@ bool DatabaseSchema::initializeFreshDatabase(QSqlDatabase database) {
             "  api_token TEXT NOT NULL DEFAULT '',"
             "  auto_worklog INTEGER NOT NULL DEFAULT 1,"
             "  sync_status_to_remote INTEGER NOT NULL DEFAULT 0,"
+            "  sync_fields_to_remote INTEGER NOT NULL DEFAULT 1,"
             "  status_mapping TEXT NOT NULL DEFAULT '',"
             "  priority_mapping TEXT NOT NULL DEFAULT '',"
             "  onboarding_completed INTEGER NOT NULL DEFAULT 0"
@@ -558,5 +560,14 @@ bool DatabaseSchema::normalizeLocalProviders(QSqlDatabase database) {
     QSqlQuery q(database);
     return q.exec(QStringLiteral(
         "UPDATE lists SET provider = 'SQLite' WHERE provider IS NULL OR provider IN ('', 'Todo.txt');"));
+}
+bool DatabaseSchema::addSyncFieldsColumn(QSqlDatabase database) {
+    QSqlQuery q(database);
+    if (!q.exec(QStringLiteral("PRAGMA table_info(lists);"))) return false;
+    QStringList columns;
+    while (q.next()) columns << q.value(1).toString();
+    q.finish();
+    return columns.contains(QLatin1String("sync_fields_to_remote"))
+        || q.exec(QStringLiteral("ALTER TABLE lists ADD COLUMN sync_fields_to_remote INTEGER NOT NULL DEFAULT 1;"));
 }
 } // namespace gofi

@@ -849,8 +849,8 @@ private slots:
             const QString trTuiSync = translator.translate("TuiApp", "8. Sync Status Back to Tracker  : %1");
             QCOMPARE(trTuiSync, QStringLiteral("8. Синхронізувати статус із трекером : %1"));
 
-            const QString trTuiSave9 = translator.translate("TuiApp", "9. >>> [ SAVE & ACTIVATE LIST ] <<<");
-            QCOMPARE(trTuiSave9, QStringLiteral("9. >>> [ ЗБЕРЕГТИ ТА АКТИВУВАТИ СПИСОК ] <<<"));
+            const QString trTuiSave = translator.translate("TuiApp", "10. >>> [ SAVE & ACTIVATE LIST ] <<<");
+            QCOMPARE(trTuiSave, QStringLiteral("10. >>> [ ЗБЕРЕГТИ ТА АКТИВУВАТИ СПИСОК ] <<<"));
 
             const QString trUpdatedClosed = translator.translate("IssueTrackerService", "Updated %1 on %2: closed");
             QCOMPARE(trUpdatedClosed, QStringLiteral("Оновлено %1 на %2: закрито"));

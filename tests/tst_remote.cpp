@@ -238,6 +238,73 @@ private slots:
 
     // Editing a tracker task's title or priority queues the change for its tracker, where the tracker can take
     // it; editing only a tag does not, and local lists never queue anything.
+    // Title / priority edits go to the tracker only while the list's setting allows it; status
+    // changes have their own setting and are not affected.
+    void testListSettingDecidesWhetherTitleAndPriorityEditsAreSent() {
+        const QString dbPath = m_testSandbox.filePath(QStringLiteral("field_edits_setting.db"));
+        QFile::remove(dbPath);
+        AppController ctrl(QString(), dbPath);
+        DatabaseManager& db = DatabaseManager::instance();
+        QVariantMap cfg = ctrl.listManager()->getListConfig(QString());
+        QCOMPARE(cfg.value(QStringLiteral("syncFieldsToRemote")).toBool(), true);  // on for a new list
+        cfg[QStringLiteral("name")] = QStringLiteral("Work");
+        cfg[QStringLiteral("provider")] = QStringLiteral("Jira");
+        cfg[QStringLiteral("serverUrl")] = QStringLiteral("https://jira.example.invalid");
+        cfg[QStringLiteral("apiToken")] = QStringLiteral("token");
+        cfg[QStringLiteral("syncStatusToRemote")] = true;
+        cfg[QStringLiteral("syncFieldsToRemote")] = false;
+        const QString jira = ctrl.listManager()->saveListConfig(cfg);
+        QVERIFY(!jira.isEmpty());
+        QCOMPARE(ctrl.listManager()->getListConfig(jira).value(QStringLiteral("syncFieldsToRemote")).toBool(), false);
+        QCOMPARE(ctrl.listManager()->entry(ctrl.listManager()->indexOfId(jira)).syncFieldsToRemote, false);
+        ctrl.listManager()->reloadFromDatabase();  // read back from the database, not the cached entry
+        QCOMPARE(ctrl.listManager()->entry(ctrl.listManager()->indexOfId(jira)).syncFieldsToRemote, false);
+
+        TxtTask t = TxtTask::fromSimpleTxt(QStringLiteral("HQD-7 Fix export +hqd"), false, false);
+        t.setRemoteKey(QStringLiteral("HQD-7"));
+        QVERIFY(db.insertTask(jira, t, 0) > 0);
+        ctrl.selectListById(jira);
+        const auto row = [&] {
+            for (int r = 0; r < ctrl.todoProxyModel()->rowCount(); ++r) {
+                if (ctrl.todoProxyModel()->data(ctrl.todoProxyModel()->index(r, 0), TaskStoreModel::RemoteKeyRole).toString() == QLatin1String("HQD-7")) return r;
+            }
+            return -1;
+        };
+        const auto queuedKinds = [&] {
+            QStringList out;
+            for (const OutboxEntry& e : db.outbox().loadOutbox(jira)) out << e.kind;
+            out.sort();
+            return out;
+        };
+        QVERIFY(row() >= 0);
+        QVERIFY(ctrl.updateTaskText(AppController::TodoView, row(), QStringLiteral("HQD-7 Fix CSV export +hqd")));
+        QVERIFY(ctrl.changeTaskPriority(AppController::TodoView, row(), QStringLiteral("A")));
+        QCOMPARE(queuedKinds(), QStringList());
+        QVERIFY(ctrl.changeTaskStatus(AppController::TodoView, row(), QStringLiteral("done")));
+        QCOMPARE(queuedKinds(), QStringList{QString::fromLatin1(OutboxRepository::StatusKind)});
+
+        // Switched on again (and kept across a reload of the lists): edits are queued.
+        const QString before = db.listsSignature();
+        cfg = ctrl.listManager()->getListConfig(jira);
+        cfg[QStringLiteral("syncFieldsToRemote")] = true;
+        QCOMPARE(ctrl.listManager()->saveListConfig(cfg), jira);
+        QVERIFY(db.listsSignature() != before);  // the other process (GUI / TUI) notices the change
+        ctrl.listManager()->reloadFromDatabase();
+        QCOMPARE(ctrl.listManager()->entry(ctrl.listManager()->indexOfId(jira)).syncFieldsToRemote, true);
+        ctrl.selectListById(jira);
+        TxtTask t2 = TxtTask::fromSimpleTxt(QStringLiteral("HQD-8 Second +hqd"), false, false);
+        t2.setRemoteKey(QStringLiteral("HQD-8"));
+        QVERIFY(db.insertTask(jira, t2, 0) > 0);
+        ctrl.selectListById(jira);
+        int r8 = -1;
+        for (int r = 0; r < ctrl.todoProxyModel()->rowCount(); ++r) {
+            if (ctrl.todoProxyModel()->data(ctrl.todoProxyModel()->index(r, 0), TaskStoreModel::RemoteKeyRole).toString() == QLatin1String("HQD-8")) r8 = r;
+        }
+        QVERIFY(r8 >= 0);
+        QVERIFY(ctrl.changeTaskPriority(AppController::TodoView, r8, QStringLiteral("B")));
+        QVERIFY(queuedKinds().contains(QString::fromLatin1(OutboxRepository::PriorityKind)));
+    }
+
     void testTitleAndPriorityEditsAreQueued() {
         const QString dbPath = m_testSandbox.filePath(QStringLiteral("field_edits.db"));
         QFile::remove(dbPath);

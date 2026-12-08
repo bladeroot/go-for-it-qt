@@ -191,6 +191,7 @@ Dialog {
         remoteQueryField.text = ""
         autoWorklogCheck.checked = true
         syncStatusToRemoteCheck.checked = false
+        syncFieldsToRemoteCheck.checked = true
         rebuildStatusMappingModel({})
         rebuildPriorityMappingModel({})
         statusFetchLabel.text = ""
@@ -225,6 +226,7 @@ Dialog {
         remoteQueryField.text = cfg.remoteQuery || ""
         autoWorklogCheck.checked = cfg.autoWorklog !== undefined ? cfg.autoWorklog : true
         syncStatusToRemoteCheck.checked = cfg.syncStatusToRemote !== undefined ? cfg.syncStatusToRemote : false
+        syncFieldsToRemoteCheck.checked = cfg.syncFieldsToRemote !== undefined ? cfg.syncFieldsToRemote : true
         rebuildStatusMappingModel(cfg.statusMapping || ({}))
         rebuildPriorityMappingModel(cfg.priorityMapping || ({}))
         statusFetchLabel.text = ""
@@ -252,6 +254,7 @@ Dialog {
             remoteQuery: remoteQueryField.text.trim(),
             autoWorklog: autoWorklogCheck.checked,
             syncStatusToRemote: syncStatusToRemoteCheck.checked,
+            syncFieldsToRemote: syncFieldsToRemoteCheck.checked,
             statusMapping: exportStatusMappingObject(),
             priorityMapping: exportPriorityMappingObject(),
             activityLogPath: logUsageCheck.checked ? logFilePathField.text.trim() : "",
@@ -418,6 +421,14 @@ Dialog {
                             id: syncStatusToRemoteCheck
                             text: qsTr("Sync task completion back to tracker")
                             checked: false
+                            visible: listEditDialog.selectedProvider !== "SQLite"
+                        }
+
+                        CheckBox {
+                            id: syncFieldsToRemoteCheck
+                            objectName: "syncFieldsToRemoteCheck"
+                            text: qsTr("Send title and priority edits to tracker")
+                            checked: true
                             visible: listEditDialog.selectedProvider !== "SQLite"
                         }
                     }

@@ -774,6 +774,62 @@ private slots:
         QTRY_COMPARE(statusCombos(), (QStringList{QStringLiteral("review"), QStringLiteral("waiting")}));
     }
 
+    // The list dialog shows and saves the list's setting for sending title / priority edits.
+    void testListDialogEditsTitleAndPrioritySetting() {
+        const QString dbPath = m_testSandbox.filePath(QStringLiteral("qml_fields_setting.db"));
+        QFile::remove(dbPath);
+        AppController controller(QString(), dbPath);
+        QVariantMap cfg = controller.listManager()->getListConfig(QString());
+        cfg[QStringLiteral("name")] = QStringLiteral("Work");
+        cfg[QStringLiteral("provider")] = QStringLiteral("Jira");
+        cfg[QStringLiteral("syncFieldsToRemote")] = false;
+        const QString listId = controller.listManager()->saveListConfig(cfg);
+        QVERIFY(!listId.isEmpty());
+
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty(QStringLiteral("app"), &controller);
+        const QString srcRoot = QCoreApplication::applicationDirPath() + QStringLiteral("/GoForIt/qml");
+        const QString qmlRoot = m_testSandbox.filePath(QStringLiteral("qml_fields_setting_qml"));
+        QDir(qmlRoot).removeRecursively();
+        QDirIterator it(srcRoot, {QStringLiteral("*.qml")}, QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString f = it.next();
+            const QString dst = qmlRoot + f.mid(srcRoot.size());
+            QDir().mkpath(QFileInfo(dst).absolutePath());
+            QVERIFY(QFile::copy(f, dst));
+        }
+        QFile host(qmlRoot + QStringLiteral("/FieldsHost.qml"));
+        QVERIFY(host.open(QIODevice::WriteOnly));
+        host.write("import QtQuick\nimport QtQuick.Controls\nimport \"dialogs\"\n"
+                   "ApplicationWindow { width: 700; height: 700; visible: true\n"
+                   "  TxtListEditDialog { objectName: \"listEditDialog\" } }\n");
+        host.close();
+        QQmlComponent comp(&engine, QUrl::fromLocalFile(host.fileName()));
+        std::unique_ptr<QObject> root(comp.create());
+        QVERIFY2(root, qPrintable(comp.errorString()));
+        QObject* dialog = root->findChild<QObject*>(QStringLiteral("listEditDialog"));
+        QVERIFY(dialog);
+        QObject* check = root->findChild<QObject*>(QStringLiteral("syncFieldsToRemoteCheck"));
+        QVERIFY(check);
+        const auto built = [&] {
+            QVariant config;
+            [&] { QVERIFY(QMetaObject::invokeMethod(dialog, "buildConfig", Q_RETURN_ARG(QVariant, config))); }();
+            return config.toMap().value(QStringLiteral("syncFieldsToRemote"));
+        };
+
+        QVERIFY(QMetaObject::invokeMethod(dialog, "openForEdit", Q_ARG(QVariant, listId)));
+        QTRY_COMPARE(dialog->property("opened").toBool(), true);
+        QCOMPARE(check->property("visible").toBool(), true);  // a tracker list
+        QCOMPARE(check->property("checked").toBool(), false);
+        QCOMPARE(built(), QVariant(false));
+        check->setProperty("checked", true);
+        QCOMPARE(built(), QVariant(true));
+
+        check->setProperty("checked", false);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "openForNew"));
+        QCOMPARE(check->property("checked").toBool(), true);  // on for a new list, whatever was shown before
+    }
+
     // Rows show the tracker issue type, and the due-filter row offers the types of the shown tasks.
     void testIssueTypeBadgeAndFilter() {
         const QString dbPath = m_testSandbox.filePath(QStringLiteral("qml_issue_types.db"));

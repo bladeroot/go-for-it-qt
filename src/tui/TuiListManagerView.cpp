@@ -150,7 +150,7 @@ ListEditKeyResult TuiListManagerView::handleEditKey(const QByteArray& seq, QStri
         return ListEditKeyResult::BackToPicker;
     }
     if (seq == "j" || seq == "\033[B") {
-        m_listEditRow = qMin(8, m_listEditRow + 1);
+        m_listEditRow = qMin(9, m_listEditRow + 1);
         return ListEditKeyResult::Handled;
     }
     if (seq == "k" || seq == "\033[A") {
@@ -180,6 +180,10 @@ ListEditKeyResult TuiListManagerView::handleEditKey(const QByteArray& seq, QStri
             return ListEditKeyResult::Handled;
         }
         if (m_listEditRow == 8) {
+            m_editingListCfg[QStringLiteral("syncFieldsToRemote")] = !m_editingListCfg.value(QStringLiteral("syncFieldsToRemote"), true).toBool();
+            return ListEditKeyResult::Handled;
+        }
+        if (m_listEditRow == 9) {
             if (!m_app) return ListEditKeyResult::Handled;
             const QVariantMap check = m_app->listManager()->validateAndCheckConflicts(m_editingListCfg);
             if (!check.value(QStringLiteral("valid")).toBool()) {
@@ -275,7 +279,8 @@ QString TuiListManagerView::renderEdit(int bodyRows, int cols) const {
         QCoreApplication::translate("TuiApp", "6. JQL / Search Query           : %1").arg(m_editingListCfg.value(QStringLiteral("remoteQuery")).toString()),
         QCoreApplication::translate("TuiApp", "7. Auto-log Pomodoro Worklog    : %1").arg(m_editingListCfg.value(QStringLiteral("autoWorklog"), true).toBool() ? onStr : offStr),
         QCoreApplication::translate("TuiApp", "8. Sync Status Back to Tracker  : %1").arg(m_editingListCfg.value(QStringLiteral("syncStatusToRemote"), false).toBool() ? onStr : offStr),
-        QCoreApplication::translate("TuiApp", "9. >>> [ SAVE & ACTIVATE LIST ] <<<")
+        QCoreApplication::translate("TuiApp", "9. Send Title & Priority Edits  : %1").arg(m_editingListCfg.value(QStringLiteral("syncFieldsToRemote"), true).toBool() ? onStr : offStr),
+        QCoreApplication::translate("TuiApp", "10. >>> [ SAVE & ACTIVATE LIST ] <<<")
     };
 
     for (int r = 1; r < bodyRows; ++r) {
@@ -283,7 +288,7 @@ QString TuiListManagerView::renderEdit(int bodyRows, int cols) const {
         if (idx < editItems.size()) {
             const bool isSel = (idx == m_listEditRow);
             const QString prefix = isSel ? QStringLiteral("  > ") : QStringLiteral("    ");
-            out += (isSel ? (BG_SELECTED + (idx == 8 ? FG_GREEN : FG_WHITE) + ESC_BOLD) : (idx == 8 ? FG_GREEN : FG_WHITE))
+            out += (isSel ? (BG_SELECTED + (idx == 9 ? FG_GREEN : FG_WHITE) + ESC_BOLD) : (idx == 9 ? FG_GREEN : FG_WHITE))
                 + padRight(prefix + editItems.at(idx), cols) + ESC_RESET + QStringLiteral("\033[K\r\n");
         } else {
             out += QStringLiteral("\033[K\r\n");

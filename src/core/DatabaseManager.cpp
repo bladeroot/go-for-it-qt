@@ -284,7 +284,7 @@ QString DatabaseManager::listsSignature() const {
     QSqlQuery q(db());
     if (!q.exec(QStringLiteral(
             "SELECT group_concat(id || '|' || name || '|' || provider || '|' || sort_order || '|' || server_url || '|' "
-            "|| server_user || '|' || remote_query || '|' || auto_worklog || '|' || sync_status_to_remote || '|' "
+            "|| server_user || '|' || remote_query || '|' || auto_worklog || '|' || sync_status_to_remote || '|' || sync_fields_to_remote || '|' "
             "|| status_mapping || '|' || priority_mapping || '|' || custom_schedule || '|' || reminder_time, char(10)) "
             "FROM (SELECT * FROM lists ORDER BY sort_order, rowid)"))
         || !q.next()) {
