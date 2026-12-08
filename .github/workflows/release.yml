@@ -69,3 +69,42 @@ jobs:
             build/*.tar.gz
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  sanitizers:
+    # Memory errors and undefined behaviour that a normal run survives by luck (KB-170 crashed
+    # one tst_remote run in ~16; ASan reports such an access every time).
+    name: Tests under AddressSanitizer + UBSan
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie-slim
+    steps:
+      - name: Install Git & system dependencies
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates git cmake ninja-build g++ \
+            qt6-base-dev qt6-declarative-dev qt6-multimedia-dev \
+            libqt6sql6-sqlite qml6-module-qtquick \
+            qml6-module-qtquick-controls qml6-module-qtquick-layouts \
+            qml6-module-qtquick-dialogs qml6-module-qtquick-window \
+            poppler-utils dbus-daemon dbus-tests
+
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Build with sanitizers
+        run: |
+          cmake -B build-asan -GNinja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DBUILD_TESTING=ON \
+            -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+          cmake --build build-asan
+
+      - name: Run tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+          # Qt and its plugins are not built with ASan; their leaks at exit are not ours.
+          ASAN_OPTIONS: detect_leaks=0:abort_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1
+        run: ctest --test-dir build-asan --output-on-failure
