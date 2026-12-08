@@ -343,16 +343,17 @@ private slots:
         QSqlDatabase::removeDatabase(QStringLiteral("backup_conn"));
         QCOMPARE(listNames(backup10), (QStringList{QStringLiteral("10"), QStringLiteral("Work")}));
 
-        // No copy can be written (read-only directory): the database is not migrated.
+        // No copy can be written: the database is not migrated. A directory where the copy is
+        // written blocks it even for root (CI runs as root, which ignores a read-only directory).
         {
             QSqlDatabase db = openDb(QStringLiteral("backup_conn"), dbPath);
             QVERIFY(db.open());
             QVERIFY(DatabaseSchema::setUserVersion(db, 9));
-            QVERIFY(QFile::setPermissions(dir, QFileDevice::ReadOwner | QFileDevice::ExeOwner));
-            const auto restore = qScopeGuard([&dir] {
-                QFile::setPermissions(dir, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
-            });
+            const QString blocked = DatabaseSchema::schemaBackupPath(dbPath, 9)
+                + QStringLiteral(".tmp-%1").arg(QCoreApplication::applicationPid());
+            QVERIFY(QDir().mkpath(blocked + QStringLiteral("/occupied")));
             QVERIFY(!DatabaseSchema::createSchema(db));
+            QVERIFY(!QFileInfo::exists(DatabaseSchema::schemaBackupPath(dbPath, 9)));
             QCOMPARE(DatabaseSchema::userVersion(db), 9);
             db.close();
         }
