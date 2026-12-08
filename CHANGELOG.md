@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Before the database is upgraded to a new schema version, a copy at the old version is saved next to it (e.g. `goforit-schema11.db` beside `goforit.db`), so the previous program version can still be used with it. The three newest copies are kept. If the copy cannot be written, the database is not upgraded.
+
 ---
 
 ## [2.0.12] - 2026-12-05

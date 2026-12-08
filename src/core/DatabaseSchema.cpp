@@ -1,6 +1,12 @@
 #include "DatabaseSchema.h"
 #include <QSqlError>
 #include <QDebug>
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QRegularExpression>
+#include <algorithm>
 #include <iterator>
 #include <QSqlQuery>
 #include <QString>
@@ -18,6 +24,58 @@ int DatabaseSchema::userVersion(QSqlDatabase database) {
 bool DatabaseSchema::setUserVersion(QSqlDatabase database, int version) {
     QSqlQuery q(database);
     return q.exec(QStringLiteral("PRAGMA user_version = %1;").arg(version));
+}
+
+QString DatabaseSchema::schemaBackupPath(const QString& databasePath, int version) {
+    const QFileInfo info(databasePath);
+    const QString suffix = info.suffix().isEmpty() ? QString() : QLatin1Char('.') + info.suffix();
+    return info.dir().filePath(QStringLiteral("%1-schema%2%3").arg(info.completeBaseName()).arg(version).arg(suffix));
+}
+
+bool DatabaseSchema::backupBeforeMigration(QSqlDatabase database, int version) {
+    const QString dbPath = database.databaseName();
+    if (dbPath.isEmpty() || dbPath == QStringLiteral(":memory:") || !QFileInfo(dbPath).isFile()) {
+        return true;
+    }
+    const QString target = schemaBackupPath(dbPath, version);
+    if (!QFileInfo::exists(target)) {
+        // VACUUM INTO gives a consistent copy, WAL contents included. Written under a temporary name
+        // and renamed, so a GUI and a TUI starting together cannot leave a half-written backup.
+        const QString temp = target + QStringLiteral(".tmp-%1").arg(QCoreApplication::applicationPid());
+        QFile::remove(temp);
+        QSqlQuery q(database);
+        q.prepare(QStringLiteral("VACUUM INTO ?;"));
+        q.addBindValue(temp);
+        if (!q.exec()) {
+            qWarning() << "DatabaseSchema: backup before migration failed:" << q.lastError().text();
+            QFile::remove(temp);
+            return false;
+        }
+        QFile::setPermissions(temp, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+        if (!QFile::rename(temp, target)) {
+            QFile::remove(temp);
+            if (!QFileInfo::exists(target)) {  // not just the other process being faster
+                qWarning() << "DatabaseSchema: could not store the backup" << target;
+                return false;
+            }
+        }
+    }
+
+    // Keep the newest backups of this database only.
+    const QFileInfo info(dbPath);
+    const QRegularExpression pattern(QStringLiteral("^%1-schema(\\d+)%2$")
+        .arg(QRegularExpression::escape(info.completeBaseName()),
+             QRegularExpression::escape(info.suffix().isEmpty() ? QString() : QLatin1Char('.') + info.suffix())));
+    QList<std::pair<int, QString>> backups;
+    for (const QString& name : info.dir().entryList(QDir::Files)) {
+        const auto m = pattern.match(name);
+        if (m.hasMatch()) backups.append({m.captured(1).toInt(), info.dir().filePath(name)});
+    }
+    std::sort(backups.begin(), backups.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    for (qsizetype i = KeptSchemaBackups; i < backups.size(); ++i) {
+        QFile::remove(backups.at(i).second);
+    }
+    return true;
 }
 
 bool DatabaseSchema::ensureUniqueRemoteKeyIndex(QSqlDatabase database) {
@@ -99,6 +157,21 @@ bool DatabaseSchema::createSchema(QSqlDatabase database) {
         qWarning() << "DatabaseSchema: database user_version" << version << "is newer than"
                    << CurrentSchemaVersion << "- skipping migrations";
         return true;
+    }
+
+    if (version < CurrentSchemaVersion) {
+        bool hasData = version > 0;
+        if (!hasData) {  // version 0: a new file, or a database from before versions were stamped
+            if (!q.exec(QStringLiteral("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='lists';"))) {
+                return false;
+            }
+            hasData = q.next() && q.value(0).toInt() > 0;
+            q.finish();
+        }
+        // No migration without a copy the previous build can still open.
+        if (hasData && !backupBeforeMigration(database, version)) {
+            return false;
+        }
     }
 
     if (!ensureUniqueRemoteKeyIndex(database)) {

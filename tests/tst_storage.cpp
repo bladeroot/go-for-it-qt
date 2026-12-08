@@ -268,6 +268,98 @@ private slots:
     // Version 8 renames the columns named after Jira (from when it was the only tracker). A version-7
     // database keeps its data under the new names, its old unique index is replaced, and the
     // pre-migration index repair still works on the old column names.
+    // An older build cannot open a migrated database, so the file at its old version is kept beside it.
+    void testMigrationKeepsACopyAtTheOldSchemaVersion() {
+        const QString dir = m_testSandbox.filePath(QStringLiteral("schema_backup"));
+        QDir(dir).removeRecursively();
+        QVERIFY(QDir().mkpath(dir));
+        const QString dbPath = dir + QStringLiteral("/keep.db");
+        const QString backup10 = DatabaseSchema::schemaBackupPath(dbPath, 10);
+        QCOMPARE(QFileInfo(backup10).fileName(), QStringLiteral("keep-schema10.db"));
+        const auto dbFiles = [&dir] {  // without SQLite's -wal / -shm companions
+            QStringList names = QDir(dir).entryList(QDir::Files, QDir::Name);
+            names.removeIf([](const QString& n) { return n.endsWith(QLatin1String("-wal")) || n.endsWith(QLatin1String("-shm")); });
+            return names;
+        };
+        const auto openDb = [](const QString& conn, const QString& path) {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), conn);
+            db.setDatabaseName(path);
+            return db;
+        };
+        const auto listNames = [&openDb](const QString& path) {
+            QStringList names;
+            {
+                QSqlDatabase db = openDb(QStringLiteral("backup_check"), path);
+                if (db.open()) {
+                    QSqlQuery q(db);
+                    q.exec(QStringLiteral("SELECT name FROM lists ORDER BY name"));
+                    while (q.next()) names << q.value(0).toString();
+                    names.prepend(QString::number(DatabaseSchema::userVersion(db)));
+                    db.close();
+                }
+            }
+            QSqlDatabase::removeDatabase(QStringLiteral("backup_check"));
+            return names;
+        };
+
+        {
+            QSqlDatabase db = openDb(QStringLiteral("backup_conn"), dbPath);
+            QVERIFY(db.open());
+            QVERIFY(DatabaseSchema::createSchema(db));  // a new file: nothing to keep
+            QVERIFY(!QFileInfo::exists(DatabaseSchema::schemaBackupPath(dbPath, 0)));
+            QSqlQuery q(db);
+            QVERIFY(q.exec(QStringLiteral("INSERT INTO lists (id, name, provider) VALUES ('w', 'Work', 'SQLite')")));
+            QVERIFY(DatabaseSchema::createSchema(db));  // already current: nothing to keep either
+            QCOMPARE(dbFiles(), QStringList{QStringLiteral("keep.db")});
+
+            // Older backups of this database beyond the newest three go; other files stay.
+            for (const char* name : {"keep-schema5.db", "keep-schema6.db", "keep-schema7.db", "other-schema1.db"}) {
+                QFile f(dir + QLatin1Char('/') + QString::fromLatin1(name));
+                QVERIFY(f.open(QIODevice::WriteOnly));
+            }
+            QVERIFY(DatabaseSchema::setUserVersion(db, 10));
+            QVERIFY(DatabaseSchema::createSchema(db));
+            QCOMPARE(DatabaseSchema::userVersion(db), DatabaseSchema::CurrentSchemaVersion);
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("backup_conn"));
+        QCOMPARE(listNames(backup10), (QStringList{QStringLiteral("10"), QStringLiteral("Work")}));
+        QCOMPARE(listNames(dbPath), (QStringList{QString::number(DatabaseSchema::CurrentSchemaVersion), QStringLiteral("Work")}));
+        QCOMPARE(dbFiles(), (QStringList{QStringLiteral("keep-schema10.db"), QStringLiteral("keep-schema6.db"),
+                                     QStringLiteral("keep-schema7.db"), QStringLiteral("keep.db"),
+                                     QStringLiteral("other-schema1.db")}));
+        QCOMPARE(QFile::permissions(backup10) & (QFileDevice::ReadGroup | QFileDevice::ReadOther), QFileDevice::Permissions());
+
+        // A second upgrade from the same version keeps the first copy (the untouched original).
+        {
+            QSqlDatabase db = openDb(QStringLiteral("backup_conn"), dbPath);
+            QVERIFY(db.open());
+            QSqlQuery q(db);
+            QVERIFY(q.exec(QStringLiteral("INSERT INTO lists (id, name, provider) VALUES ('h', 'Home', 'SQLite')")));
+            QVERIFY(DatabaseSchema::setUserVersion(db, 10));
+            QVERIFY(DatabaseSchema::createSchema(db));
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("backup_conn"));
+        QCOMPARE(listNames(backup10), (QStringList{QStringLiteral("10"), QStringLiteral("Work")}));
+
+        // No copy can be written (read-only directory): the database is not migrated.
+        {
+            QSqlDatabase db = openDb(QStringLiteral("backup_conn"), dbPath);
+            QVERIFY(db.open());
+            QVERIFY(DatabaseSchema::setUserVersion(db, 9));
+            QVERIFY(QFile::setPermissions(dir, QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+            const auto restore = qScopeGuard([&dir] {
+                QFile::setPermissions(dir, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+            });
+            QVERIFY(!DatabaseSchema::createSchema(db));
+            QCOMPARE(DatabaseSchema::userVersion(db), 9);
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("backup_conn"));
+        QDir(dir).removeRecursively();
+    }
+
     void testSchemaVersion11TurnsTodoTxtListsIntoSqliteLists() {
         const QString testDb = m_testSandbox.filePath(QStringLiteral("schema_v10.db"));
         QFile::remove(testDb);

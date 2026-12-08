@@ -12,7 +12,15 @@ public:
     [[nodiscard]] static int userVersion(QSqlDatabase database);
     static bool setUserVersion(QSqlDatabase database, int version);
 
+    // Before a file database is migrated, a copy at its current version is written next to it
+    // ("goforit.db" -> "goforit-schema10.db"), because an older build cannot open the upgraded file.
+    // The newest KeptSchemaBackups such copies are kept. An existing copy for the same version is
+    // left as it is (the first one is the untouched original).
+    static constexpr int KeptSchemaBackups = 3;
+    [[nodiscard]] static QString schemaBackupPath(const QString& databasePath, int version);
+
 private:
+    static bool backupBeforeMigration(QSqlDatabase database, int version);
     static bool initializeFreshDatabase(QSqlDatabase database);
     static bool migrateLegacyDatabase(QSqlDatabase database);
     static bool ensureUniqueRemoteKeyIndex(QSqlDatabase database);
