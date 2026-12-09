@@ -107,6 +107,11 @@ public:
     // YouTrack, Todoist (A, B, C, none), Nextcloud (A, B, C, none). GitHub / GitLab labels and Redmine are not sent.
     [[nodiscard]] static bool canSendPriority(const TodoListEntry& listEntry, const QString& localPriority);
     [[nodiscard]] static QString remotePriorityFor(const TodoListEntry& listEntry, const QString& localPriority);
+    // Redmine priority ids, learned by the sync from issues and /enumerations/issue_priorities.json, are kept
+    // in the list's status mapping next to the status ids ("_priority_id_<name>" -> id), not in the
+    // priority mapping, which holds only the user's mapping.
+    static constexpr const char* RedminePriorityIdPrefix = "_priority_id_";
+    [[nodiscard]] static int redminePriorityId(const TodoListEntry& listEntry, const QString& priorityName);
     // The tracker title in a synced task's text: without the key in front, the "[MR]" marker, a priority or
     // date prefix, and the trailing +project / @status / key:value tags the sync and todo.txt add.
     [[nodiscard]] static QString remoteTitleFromDescription(const QString& description, const QString& remoteKey);

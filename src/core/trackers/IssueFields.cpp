@@ -41,9 +41,12 @@ QString IssueTrackerService::remoteTitleFromDescription(const QString& descripti
 QString IssueTrackerService::remotePriorityFor(const TodoListEntry& listEntry, const QString& localPriority) {
     const QString local = localPriority.trimmed().isEmpty() ? QStringLiteral("none") : localPriority.trimmed();
     const QString& provider = listEntry.provider;
-    if (provider != QLatin1String("Jira") && provider != QLatin1String("YouTrack")
+    if (provider != QLatin1String("Jira") && provider != QLatin1String("YouTrack") && provider != QLatin1String("Redmine")
         && provider != QLatin1String("Todoist") && provider != QLatin1String("Nextcloud")) {
-        return QString();  // GitHub / GitLab priorities are labels, Redmine needs priority ids: not sent
+        return QString();  // GitHub / GitLab priorities are labels: not sent
+    }
+    if (provider == QLatin1String("Redmine") && local == QLatin1String("none")) {
+        return QString();  // a Redmine issue always has a priority
     }
     // The remote priority the list maps to this local one (the sync maps it back the same way).
     QString remote;
@@ -64,6 +67,21 @@ QString IssueTrackerService::remotePriorityFor(const TodoListEntry& listEntry, c
             static const QHash<QString, QString> ical{{QStringLiteral("A"), QStringLiteral("1")}, {QStringLiteral("B"), QStringLiteral("5")},
                                                       {QStringLiteral("C"), QStringLiteral("9")}, {QStringLiteral("none"), QStringLiteral("0")}};
             remote = ical.value(local);
+        } else if (provider == QLatin1String("Redmine")) {
+            // The server's own priorities (ids learned by the sync), read the way the sync reads them;
+            // of several matches the one with the lowest id.
+            int bestId = 0;
+            for (auto it = listEntry.statusMapping.constBegin(); it != listEntry.statusMapping.constEnd(); ++it) {
+                if (!it.key().startsWith(QLatin1String(RedminePriorityIdPrefix))) continue;
+                const QString name = it.key().mid(int(qstrlen(RedminePriorityIdPrefix)));
+                const quint8 p = mapPriorityName(name);
+                const QString letter = p <= 4 ? QString(QChar(QLatin1Char('A').unicode() + p)) : QStringLiteral("none");
+                const int id = it.value().toInt();
+                if (letter == local && id > 0 && (bestId == 0 || id < bestId)) {
+                    bestId = id;
+                    remote = name;
+                }
+            }
         } else if (local != QLatin1String("none")) {
             for (const QVariant& v : priorityDefaults(provider, {})) {
                 const QVariantMap m = v.toMap();
@@ -84,7 +102,15 @@ QString IssueTrackerService::remotePriorityFor(const TodoListEntry& listEntry, c
         const int n = remote.toInt(&ok);
         return ok && n >= 0 && n <= 9 ? remote : QString();
     }
+    if (provider == QLatin1String("Redmine")) {  // sendable only with the priority's id
+        return redminePriorityId(listEntry, remote) > 0 ? remote : QString();
+    }
     return remote;
+}
+
+int IssueTrackerService::redminePriorityId(const TodoListEntry& listEntry, const QString& priorityName) {
+    if (priorityName.isEmpty()) return 0;
+    return listEntry.statusMapping.value(QLatin1String(RedminePriorityIdPrefix) + priorityName).toInt();
 }
 
 bool IssueTrackerService::canSendTitle(const TodoListEntry& listEntry) {
@@ -158,11 +184,13 @@ IssueTrackerService::FieldUpdateRequest IssueTrackerService::buildFieldUpdateReq
         r.url = QUrl(baseUrl + QStringLiteral("/api/v4/projects/%1/%2/%3")
                      .arg(QString::fromUtf8(QUrl::toPercentEncoding(parts.at(1))), mr ? QStringLiteral("merge_requests") : QStringLiteral("issues"), parts.at(2)));
         r.body = json({{QStringLiteral("title"), value}});
-    } else if (provider == QLatin1String("Redmine") && title) {
-        if (baseUrl.isEmpty() || lastPart.isEmpty()) return r;
+    } else if (provider == QLatin1String("Redmine")) {
+        const int priorityId = title ? 0 : redminePriorityId(listEntry, remotePriorityFor(listEntry, value));
+        if (baseUrl.isEmpty() || lastPart.isEmpty() || (!title && priorityId <= 0)) return r;
         r.method = "PUT";
         r.url = QUrl(baseUrl + QStringLiteral("/issues/") + lastPart + QStringLiteral(".json"));
-        r.body = json({{QStringLiteral("issue"), QJsonObject{{QStringLiteral("subject"), value}}}});
+        r.body = json({{QStringLiteral("issue"), title ? QJsonObject{{QStringLiteral("subject"), value}}
+                                                       : QJsonObject{{QStringLiteral("priority_id"), priorityId}}}});
     } else if (provider == QLatin1String("Todoist")) {
         const QString id = issueKey.startsWith(QLatin1String("TD#")) ? issueKey.mid(3) : issueKey;
         if (id.isEmpty()) return r;

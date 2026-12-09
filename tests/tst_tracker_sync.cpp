@@ -1216,6 +1216,62 @@ private slots:
         server.close();
     }
 
+    // A Redmine sync learns the priority ids: all of the server's once (/enumerations/issue_priorities.json),
+    // and those of the returned issues; they go to the status mapping's bookkeeping keys.
+    void testRedmineSyncLearnsPriorityIds() {
+        QTcpServer server;
+        if (!server.listen(QHostAddress::LocalHost, 0)) {
+            QSKIP("Cannot bind to loopback port in restricted sandbox");
+        }
+        int enumerationRequests = 0;
+        serveHttp(server, [&enumerationRequests](const QByteArray&, const QByteArray& target, const QByteArray&) {
+            if (target.startsWith("/enumerations/issue_priorities.json")) {
+                ++enumerationRequests;
+                return httpResponse("200 OK", "application/json",
+                    R"({"issue_priorities":[{"id":1,"name":"Low"},{"id":2,"name":"Normal"},{"id":5,"name":"Immediate"}]})");
+            }
+            if (!target.startsWith("/issues.json")) return httpResponse("404 Not Found", "application/json", "{}");
+            return httpResponse("200 OK", "application/json",
+                R"({"issues":[{"id":7,"subject":"Fix","status":{"id":1,"name":"New"},"priority":{"id":12,"name":"Custom hot"},)"
+                R"("project":{"name":"Web","identifier":"web"}}],"total_count":1,"offset":0,"limit":100})");
+        });
+        DatabaseManager& db = DatabaseManager::instance();
+        QVERIFY(db.initialize(m_testSandbox.filePath(QStringLiteral("redmine_priority_ids.db"))));
+        TodoListEntry entry;
+        entry.id = QStringLiteral("rm_prio");
+        entry.name = QStringLiteral("Redmine");
+        entry.provider = QStringLiteral("Redmine");
+        entry.serverUrl = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+        entry.apiToken = QStringLiteral("token");
+        entry.statusMapping[QStringLiteral("_statuses_fetched")] = 1;
+        entry.statusMapping[QStringLiteral("_id_New")] = 1;
+        QVERIFY(db.saveList(entry, 0));
+
+        IssueTrackerService svc;
+        QVariantMap learned;
+        QObject scope;
+        QObject::connect(&svc, &IssueTrackerService::listStatusMappingUpdated, &scope, [&learned](const QString&, const QVariantMap& m) {
+            for (auto it = m.cbegin(); it != m.cend(); ++it) learned.insert(it.key(), it.value());
+        });
+        svc.syncListIssues(entry);
+        QTRY_VERIFY_WITH_TIMEOUT(!svc.isSyncing() && learned.contains(QStringLiteral("_priorities_fetched")), 5000);
+        const QString prefix = QString::fromLatin1(IssueTrackerService::RedminePriorityIdPrefix);
+        QCOMPARE(learned.value(prefix + QStringLiteral("Custom hot")).toInt(), 12);  // from the issue
+        QCOMPARE(learned.value(prefix + QStringLiteral("Immediate")).toInt(), 5);    // from the enumeration
+        QCOMPARE(learned.value(prefix + QStringLiteral("Normal")).toInt(), 2);
+        QCOMPARE(enumerationRequests, 1);
+
+        // Fetched once: the next sync asks only for the issues.
+        for (auto it = learned.cbegin(); it != learned.cend(); ++it) entry.statusMapping.insert(it.key(), it.value());
+        svc.syncListIssues(entry);
+        QTRY_VERIFY_WITH_TIMEOUT(!svc.isSyncing(), 5000);
+        QTest::qWait(200);
+        QCOMPARE(enumerationRequests, 1);
+        TodoListEntry withIds = entry;
+        QCOMPARE(IssueTrackerService::redminePriorityId(withIds, QStringLiteral("Custom hot")), 12);
+        server.close();
+    }
+
     void testRedminePaginationShiftDoesNotCloseSkippedIssue() {
         QTcpServer server;
         if (!server.listen(QHostAddress::LocalHost, 0)) {

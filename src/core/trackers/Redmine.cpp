@@ -346,10 +346,41 @@ void IssueTrackerService::fetchRedminePage(const TodoListEntry& entry,
                     });
                 }
 
+                // Priority ids, so priority edits can be sent (priority_id): every priority of the server once,
+                // then those of the returned issues.
+                if (!entry.statusMapping.contains(QStringLiteral("_priorities_fetched"))) {
+                    QNetworkRequest prioReq(QUrl(baseUrl + QStringLiteral("/enumerations/issue_priorities.json")));
+                    applyAuthHeader(prioReq, entry, false);
+                    QNetworkReply* prReply = m_nam.get(prioReq);
+                    connect(prReply, &QNetworkReply::finished, this, [this, prReply, entry]() {
+                        prReply->deleteLater();
+                        if (prReply->error() != QNetworkReply::NoError) return;
+                        const QJsonDocument pDoc = QJsonDocument::fromJson(prReply->readAll());
+                        if (!pDoc.isObject()) return;
+                        QVariantMap newMapping = entry.statusMapping;
+                        for (const auto& val : pDoc.object().value(QStringLiteral("issue_priorities")).toArray()) {
+                            const QJsonObject pObj = val.toObject();
+                            const QString name = pObj.value(QStringLiteral("name")).toString().trimmed();
+                            const int id = pObj.value(QStringLiteral("id")).toInt(0);
+                            if (!name.isEmpty() && id > 0) newMapping[QLatin1String(RedminePriorityIdPrefix) + name] = id;
+                        }
+                        newMapping[QStringLiteral("_priorities_fetched")] = 1;
+                        emit listStatusMappingUpdated(entry.id, newMapping);
+                    });
+                }
+
                 // Auto-learn status IDs from returned issues for existing lists
                 bool mappingChanged = false;
                 QVariantMap updatedMapping = entry.statusMapping;
                 for (const auto& val : issuesArr) {
+                    const QJsonObject prioObj = val.toObject().value(QStringLiteral("priority")).toObject();
+                    const QString pName = prioObj.value(QStringLiteral("name")).toString().trimmed();
+                    const int pId = prioObj.value(QStringLiteral("id")).toInt(0);
+                    const QString pKey = QLatin1String(RedminePriorityIdPrefix) + pName;
+                    if (!pName.isEmpty() && pId > 0 && !updatedMapping.contains(pKey)) {
+                        updatedMapping[pKey] = pId;
+                        mappingChanged = true;
+                    }
                     const QJsonObject statusObj = val.toObject().value(QStringLiteral("status")).toObject();
                     const QString sName = statusObj.value(QStringLiteral("name")).toString().trimmed();
                     const int sId = statusObj.value(QStringLiteral("id")).toInt(0);

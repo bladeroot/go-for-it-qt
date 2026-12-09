@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Priority edits are now sent to Redmine too. The sync learns the server's priority ids (all of them once, then those of the synced issues); a priority is sent through the list's priority mapping or, without one, the priority name the sync reads as that letter. "No priority" is not sent, as Redmine issues always have one.
 - A list setting "Send title and priority edits to tracker" (GUI list dialog, TUI list editor item 9). It is on by default, also for existing lists (schema version 12), so nothing changes until it is switched off; status changes keep their own setting.
 - Before the database is upgraded to a new schema version, a copy at the old version is saved next to it (e.g. `goforit-schema11.db` beside `goforit.db`), so the previous program version can still be used with it. The three newest copies are kept. If the copy cannot be written, the database is not upgraded.
 

@@ -1461,6 +1461,49 @@ private slots:
         QCOMPARE(S::replaceVTodoProperty(QStringLiteral("no calendar"), QStringLiteral("SUMMARY"), QStringLiteral("SUMMARY:x")), QString());
     }
 
+    // Redmine takes a priority id: the sync learns the server's ids, and a priority edit is sent only
+    // for a priority whose id is known.
+    void testRedminePriorityEditsUseLearnedIds() {
+        using S = IssueTrackerService;
+        TodoListEntry rm;
+        rm.provider = QStringLiteral("Redmine");
+        rm.serverUrl = QStringLiteral("https://rm.example.invalid");
+        const auto req = [](const TodoListEntry& e, const QString& value) {
+            const S::FieldUpdateRequest r = S::buildFieldUpdateRequest(e, QStringLiteral("RM#web#42"), QStringLiteral("priority"), value);
+            return r.method.isEmpty() ? QStringLiteral("<none>")
+                                      : QString::fromLatin1(r.method) + QLatin1Char(' ') + r.url.toString() + QLatin1Char(' ') + QString::fromUtf8(r.body);
+        };
+        QCOMPARE(req(rm, QStringLiteral("B")), QStringLiteral("<none>"));  // no ids learned yet
+        QVERIFY(!S::canSendPriority(rm, QStringLiteral("B")));
+
+        const QString prefix = QString::fromLatin1(S::RedminePriorityIdPrefix);
+        rm.statusMapping = {{prefix + QStringLiteral("Low"), 1}, {prefix + QStringLiteral("Normal"), 2}, {prefix + QStringLiteral("High"), 3},
+                            {prefix + QStringLiteral("Urgent"), 4}, {prefix + QStringLiteral("Immediate"), 5},
+                            {QStringLiteral("_id_New"), 1}, {QStringLiteral("New"), QStringLiteral("todo")}};
+        // Without a priority mapping, names are read as the sync reads them (High and Urgent are both B:
+        // the lower id wins; Immediate is not a name the sync knows, so nothing is A).
+        QCOMPARE(S::remotePriorityFor(rm, QStringLiteral("B")), QStringLiteral("High"));
+        QCOMPARE(S::remotePriorityFor(rm, QStringLiteral("C")), QStringLiteral("Normal"));
+        QCOMPARE(S::remotePriorityFor(rm, QStringLiteral("D")), QStringLiteral("Low"));
+        QCOMPARE(S::remotePriorityFor(rm, QStringLiteral("A")), QString());
+        QCOMPARE(S::remotePriorityFor(rm, QStringLiteral("none")), QString());  // Redmine issues always have one
+        QCOMPARE(req(rm, QStringLiteral("B")), QStringLiteral("PUT https://rm.example.invalid/issues/42.json {\"issue\":{\"priority_id\":3}}"));
+        QCOMPARE(req(rm, QStringLiteral("D")), QStringLiteral("PUT https://rm.example.invalid/issues/42.json {\"issue\":{\"priority_id\":1}}"));
+        QCOMPARE(req(rm, QStringLiteral("none")), QStringLiteral("<none>"));
+        QVERIFY(S::canSendPriority(rm, QStringLiteral("C")));
+
+        // The list's priority mapping decides when there is one.
+        rm.priorityMapping = {{QStringLiteral("Immediate"), QStringLiteral("A")}, {QStringLiteral("Urgent"), QStringLiteral("B")},
+                              {QStringLiteral("Critical"), QStringLiteral("C")}};
+        QCOMPARE(req(rm, QStringLiteral("A")), QStringLiteral("PUT https://rm.example.invalid/issues/42.json {\"issue\":{\"priority_id\":5}}"));
+        QCOMPARE(req(rm, QStringLiteral("B")), QStringLiteral("PUT https://rm.example.invalid/issues/42.json {\"issue\":{\"priority_id\":4}}"));
+        QCOMPARE(req(rm, QStringLiteral("C")), QStringLiteral("<none>"));  // "Critical" has no id on this server
+        QVERIFY(!S::canSendPriority(rm, QStringLiteral("C")));
+        // Title edits are unchanged.
+        const S::FieldUpdateRequest title = S::buildFieldUpdateRequest(rm, QStringLiteral("RM#web#42"), QStringLiteral("title"), QStringLiteral("New"));
+        QCOMPARE(QString::fromUtf8(title.body), QStringLiteral("{\"issue\":{\"subject\":\"New\"}}"));
+    }
+
     // KB-121: splitting buildIssueBrowserUrl per provider made the GitHub and GitLab helpers return an
     // empty URL when no issue URL can be built, so unkeyed tasks in those lists (e.g. a task added
     // locally to a github.com list) no longer fall back to the link written in the task description.
