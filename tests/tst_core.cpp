@@ -365,6 +365,41 @@ private slots:
         QFile::remove(testDb);
     }
 
+    // "All Trackers" (GUI menu and list page) shows every list that is not local, and only those.
+    void testAllTrackersViewShowsOnlyTrackerLists() {
+        const QString testDb = m_testSandbox.filePath(QStringLiteral("provider_views.db"));
+        QFile::remove(testDb);
+        DatabaseManager& db = DatabaseManager::instance();
+        QVERIFY(db.initialize(testDb));
+        const QList<QPair<QString, QString>> lists = {{QStringLiteral("local"), QStringLiteral("SQLite")},
+                                                      {QStringLiteral("local2"), QStringLiteral("SQLite")},
+                                                      {QStringLiteral("jira"), QStringLiteral("Jira")},
+                                                      {QStringLiteral("gh"), QStringLiteral("GitHub")}};
+        for (int i = 0; i < lists.size(); ++i) {
+            TodoListEntry e;
+            e.id = lists.at(i).first;
+            e.name = lists.at(i).first;
+            e.provider = lists.at(i).second;
+            QVERIFY(db.saveList(e, i));
+        }
+        db.close();
+
+        AppController controller(QString(), testDb);
+        controller.showRemoteTrackerLists();
+        QVERIFY(controller.isMultiListView());
+        QStringList ids = controller.activeListIds();
+        ids.sort();
+        QCOMPARE(ids, QStringList({QStringLiteral("gh"), QStringLiteral("jira")}));
+
+        controller.showProviderLists(QStringLiteral("SQLite"));
+        ids = controller.activeListIds();
+        ids.sort();
+        QCOMPARE(ids, QStringList({QStringLiteral("local"), QStringLiteral("local2")}));
+
+        controller.showProviderLists(QStringLiteral("Jira"));  // a single list is simply selected
+        QVERIFY(!controller.isMultiListView());
+    }
+
     void testMultiListOperationsAndCommentPreservation() {
         const QString testDb = m_testSandbox.filePath(QStringLiteral("multilist_test.db"));
         QFile::remove(testDb);

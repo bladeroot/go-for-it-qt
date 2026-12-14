@@ -424,6 +424,19 @@ void AppController::showAllLists() {
     syncAllRemoteLists();
 }
 
+void AppController::showRemoteTrackerLists() {
+    QStringList trackerIds;
+    for (int i = 0; i < m_listManager.rowCount(); ++i) {
+        const TodoListEntry e = m_listManager.entry(i);
+        if (!isLocalProvider(e.provider)) {
+            trackerIds.append(e.id);
+        }
+    }
+    if (!trackerIds.isEmpty()) {
+        setMultiListFilter(trackerIds);
+    }
+}
+
 void AppController::showProviderLists(const QString& provider) {
     QStringList matchingIds;
     for (int i = 0; i < m_listManager.rowCount(); ++i) {

@@ -687,6 +687,64 @@ private slots:
 
     // "Reset to defaults" in the list's status mapping maps every status as for a new list; when the tracker's
     // statuses cannot be loaded (here: no server URL), by name. The rows show the new value.
+    // The "Remote Trackers Only" menu item and the overview's "All Trackers" button show the tracker lists.
+    void testAllTrackersControlsShowTrackerLists() {
+        const QString dbPath = m_testSandbox.filePath(QStringLiteral("qml_trackers.db"));
+        QFile::remove(dbPath);
+        AppController controller(QString(), dbPath);
+        QStringList trackerIds;
+        for (const QString& provider : {QStringLiteral("Jira"), QStringLiteral("GitHub")}) {
+            QVariantMap cfg = controller.listManager()->getListConfig(QString());
+            cfg[QStringLiteral("name")] = provider;
+            cfg[QStringLiteral("provider")] = provider;
+            cfg[QStringLiteral("serverUrl")] = QStringLiteral("https://tracker.example.invalid");
+            cfg[QStringLiteral("apiToken")] = QStringLiteral("token");
+            trackerIds.append(controller.listManager()->saveListConfig(cfg));
+            QVERIFY(!trackerIds.last().isEmpty());
+        }
+        trackerIds.sort();
+        controller.selectListById(controller.listManager()->addList(QStringLiteral("Local")));  // no sync starts
+
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty(QStringLiteral("app"), &controller);
+        engine.rootContext()->setContextProperty(QStringLiteral("showAboutOnStart"), false);
+        const QString srcRoot = QCoreApplication::applicationDirPath() + QStringLiteral("/GoForIt/qml");
+        const QString qmlRoot = m_testSandbox.filePath(QStringLiteral("qml_trackers_qml"));
+        QDir(qmlRoot).removeRecursively();
+        QDirIterator it(srcRoot, {QStringLiteral("*.qml")}, QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString f = it.next();
+            const QString dst = qmlRoot + f.mid(srcRoot.size());
+            QDir().mkpath(QFileInfo(dst).absolutePath());
+            QVERIFY(QFile::copy(f, dst));
+        }
+        QQmlComponent comp(&engine, QUrl::fromLocalFile(qmlRoot + QStringLiteral("/Main.qml")));
+        std::unique_ptr<QObject> root(comp.create());
+        QVERIFY2(root, qPrintable(comp.errorString()));
+        qobject_cast<QWindow*>(root.get())->show();
+        QCoreApplication::processEvents();
+
+        const auto shownIds = [&controller]() {
+            QStringList ids = controller.activeListIds();
+            ids.sort();
+            return ids;
+        };
+        QObject* menuItem = root->findChild<QObject*>(QStringLiteral("remoteTrackersMenuItem"));
+        QObject* button = root->findChild<QObject*>(QStringLiteral("allTrackersButton"));
+        QVERIFY(menuItem && button);
+
+        QVERIFY(!controller.isMultiListView());
+        QVERIFY(QMetaObject::invokeMethod(menuItem, "triggered"));
+        QVERIFY(controller.isMultiListView());
+        QCOMPARE(shownIds(), trackerIds);
+
+        controller.selectListById(controller.listManager()->entry(0).id);
+        QVERIFY(!controller.isMultiListView());
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QVERIFY(controller.isMultiListView());
+        QCOMPARE(shownIds(), trackerIds);
+    }
+
     void testStatusMappingCanBeResetToDefaults() {
         const QString dbPath = m_testSandbox.filePath(QStringLiteral("qml_reset_mapping.db"));
         QFile::remove(dbPath);

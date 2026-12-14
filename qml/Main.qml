@@ -87,16 +87,7 @@ ApplicationWindow {
     }
 
     function showRemoteTrackerLists() {
-        let trackerIds = []
-        for (let i = 0; i < app.listManager.count; ++i) {
-            const entry = app.listManager.entryAt(i)
-            if (entry.provider !== "SQLite") {
-                trackerIds.push(entry.id)
-            }
-        }
-        if (trackerIds.length > 0) {
-            app.setMultiListFilter(trackerIds)
-        }
+        app.showRemoteTrackerLists()
     }
 
     onWidthChanged: if (visible) app.settings.windowWidth = width
@@ -322,6 +313,7 @@ ApplicationWindow {
                         onTriggered: app.showProviderLists("SQLite")
                     }
                     MenuItem {
+                        objectName: "remoteTrackersMenuItem"
                         text: "☁️ " + qsTr("Remote Trackers Only")
                         onTriggered: rootWindow.showRemoteTrackerLists()
                     }

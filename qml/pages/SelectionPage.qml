@@ -51,20 +51,10 @@ Item {
             }
 
             Button {
+                objectName: "allTrackersButton"
                 text: "☁️ " + qsTr("All Trackers")
                 font.pixelSize: 11
-                onClicked: {
-                    let trackerIds = []
-                    for (let i = 0; i < app.listManager.count; ++i) {
-                        const entry = app.listManager.entryAt(i)
-                        if (entry.provider !== "SQLite") {
-                            trackerIds.push(entry.id)
-                        }
-                    }
-                    if (trackerIds.length > 0) {
-                        app.setMultiListFilter(trackerIds)
-                    }
-                }
+                onClicked: app.showRemoteTrackerLists()
             }
 
             Item { Layout.fillWidth: true }

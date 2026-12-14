@@ -131,6 +131,7 @@ public:
     Q_INVOKABLE void selectListById(const QString& listId);
     Q_INVOKABLE void showAllLists();
     Q_INVOKABLE void showProviderLists(const QString& provider);
+    Q_INVOKABLE void showRemoteTrackerLists();
     Q_INVOKABLE void setMultiListFilter(const QStringList& listIds, const QString& customTitle = QString());
     Q_INVOKABLE void syncCurrentList();
     Q_INVOKABLE void syncAllRemoteLists();
